@@ -44,6 +44,7 @@ module.cat.defense,防禦,Defense
 module.cat.special,特殊,Special
 ui.base.blueprint,藍圖模式,Blueprint
 ui.base.clock,船時,Ship Time
+ui.base.console,AI 控制台,AI Console
 rift.swarm,衝鋒群體,Rusher
 rift.breaker,破壞者,Breaker
 ui.wave.prep,⚠ 裂潮來襲！整備中 — 按 K 開始（共 %d 波）,Rift incoming! Prep — press K to begin (%d waves)

@@ -65,6 +65,10 @@ func match_terrain(cells: Array, pref_key: StringName) -> bool:
 func is_occupied(c: Vector2i) -> bool:
 	return _occupancy.has(c)
 
+## 佔用該格的模塊 id；無模塊回 0。
+func placement_id_at(c: Vector2i) -> int:
+	return _occupancy.get(c, 0)
+
 ## rot 奇數 ＝ 旋轉 90°（矩形交換 w/h）
 func footprint(origin: Vector2i, m: ModuleData, rot: int = 0) -> Array:
 	var w := m.w

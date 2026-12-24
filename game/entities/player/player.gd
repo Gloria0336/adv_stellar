@@ -4,13 +4,21 @@ class_name Player
 ## 暫用直接讀鍵；之後改走 entities/_core 的 MovementCore 原語（TECH_ARCHITECTURE §5）。
 
 const SPEED := 280.0
+const BODY_RADIUS := 18.0
 const SUIT := Color(0.3, 0.7, 1.0)
 
 var speed_scale := 1.0          # 由場景設定（遠征 Shift 衝刺加速 / 減速地形；母船走動較慢）
 var collision_resolver := Callable()   # 可選 (from, to) -> 解析後座標（遠征注入障礙碰撞）；母船不設
 
-var body_radius := 18.0          # 外觀半徑（母船縮小以配合艙門）
+var figure: PixelFigure          # 像素角色；null＝佔位外觀（遠征，或圖未交付）
 var facing := Vector2.RIGHT      # 最近移動朝向（供瞄準/感知參考）
+
+## 改用像素角色（母船）。unit＝每美術像素的世界長度。
+func use_figure(prefix: String, unit: float) -> void:
+	figure = PixelFigure.create(prefix, unit)
+	if figure:
+		facing = Vector2.DOWN
+		add_child(figure)
 
 func _process(delta: float) -> void:
 	var dir := Vector2.ZERO
@@ -28,6 +36,11 @@ func _process(delta: float) -> void:
 			queue_redraw()
 		var to := position + facing * SPEED * speed_scale * delta
 		position = collision_resolver.call(position, to) if collision_resolver.is_valid() else to
+	if figure:
+		figure.animate(facing, dir != Vector2.ZERO, delta)
 
 func _draw() -> void:
-	TopDownFigure.draw(self, body_radius, SUIT, facing)
+	if figure:
+		PixelFigure.draw_shadow(self, figure.scale.x)
+	else:
+		TopDownFigure.draw(self, BODY_RADIUS, SUIT, facing)

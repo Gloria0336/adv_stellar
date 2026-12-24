@@ -28,6 +28,11 @@ DataRegistry="*res://core/data_registry.gd"
 Localization="*res://core/localization.gd"
 ShipClock="*res://core/ship_clock.gd"
 
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
 [internationalization]
 
 locale/translations=PackedStringArray("res://loc/strings.zh_TW.translation", "res://loc/strings.en.translation")
@@ -35,5 +40,6 @@ locale/translations=PackedStringArray("res://loc/strings.zh_TW.translation", "re
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

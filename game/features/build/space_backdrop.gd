@@ -24,6 +24,14 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), SKY)
 	var cam := get_viewport().get_camera_2d()
 	var shift := cam.global_position * PARALLAX if cam else Vector2.ZERO
+	var bg := ShipArt.tex("backdrop/bg_space")
+	if bg:      # 整數倍平鋪，隨鏡頭微幅位移
+		var sz := bg.get_size() * maxi(1, roundi(vp.y / 360.0))
+		var o := -Vector2(fposmod(shift.x, sz.x), fposmod(shift.y, sz.y)).round()
+		for y in ceili(vp.y / sz.y) + 1:
+			for x in ceili(vp.x / sz.x) + 1:
+				draw_texture_rect(bg, Rect2(o + Vector2(x, y) * sz, sz), false)
+		return
 	for s in _stars:
 		var p := Vector2(s.x * vp.x, s.y * vp.y) - shift * (0.4 + s.z)
 		draw_circle(Vector2(fposmod(p.x, vp.x), fposmod(p.y, vp.y)),

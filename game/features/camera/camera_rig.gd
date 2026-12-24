@@ -9,6 +9,7 @@ const FOLLOW_RATE := 10.0
 
 var home: Node2D            # 跟隨對象（玩家）
 var follow := true
+var _pos := Vector2.ZERO    # 未對齊的實際位置（顯示時對齊螢幕像素，像素圖才不會抖動）
 var _tracking := true
 var _last_home := Vector2.ZERO
 
@@ -18,14 +19,18 @@ func _ready() -> void:
 ## 立即對準跟隨對象（切層/切換檢視時用，避免長距離滑動）。
 func snap_home() -> void:
 	if home:
-		global_position = home.global_position
+		center_on(home.global_position)
 		_last_home = home.global_position
 	_tracking = true
+
+func center_on(p: Vector2) -> void:
+	_pos = p
+	global_position = _pos.snapped(Vector2.ONE / zoom)
 
 func _process(delta: float) -> void:
 	var dir := _edge_dir()
 	if dir != Vector2.ZERO:
-		global_position += dir.normalized() * PAN_SPEED / zoom.x * delta
+		center_on(_pos + dir.normalized() * PAN_SPEED / zoom.x * delta)
 		_tracking = false
 	if home == null:
 		return
@@ -33,7 +38,7 @@ func _process(delta: float) -> void:
 		_last_home = home.global_position
 		_tracking = true
 	if follow and _tracking:
-		global_position = global_position.lerp(home.global_position, 1.0 - exp(-FOLLOW_RATE * delta))
+		center_on(_pos.lerp(home.global_position, 1.0 - exp(-FOLLOW_RATE * delta)))
 
 func _edge_dir() -> Vector2:
 	var vp := get_viewport().get_visible_rect().size

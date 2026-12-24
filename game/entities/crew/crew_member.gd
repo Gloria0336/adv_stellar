@@ -56,7 +56,8 @@ var facing := Vector2.RIGHT      # 移動朝向（畫朝向指示用）
 var _prev_pos := Vector2.ZERO
 
 # 佔位外觀：身體色塊 ＋ 頭頂情緒 emoji ＋ 台詞氣泡。
-const BODY_RADIUS := 9.0          # 須小於艙門寬（base.DOOR_FRAC）
+const BODY_RADIUS := 6.0          # 圖未交付時的佔位外觀（須小於艙門寬）
+var _figure: PixelFigure          # 像素角色；null＝佔位外觀
 const SPEECH_HOLD := 3.0
 var _emoji_lbl: Label
 var _name_lbl: Label
@@ -116,6 +117,8 @@ func tick(delta: float) -> void:
 			_transit_deck = -1   # 沒走到電梯（無路）→ 放棄跨層，下 tick 重評
 	var moved := position - _prev_pos
 	_prev_pos = position
+	if _figure:
+		_figure.animate(facing, moved.length() > 0.01, delta)
 	if moved.length() > 0.01:
 		var f := moved.normalized()
 		if f.distance_to(facing) > 0.05:
@@ -323,6 +326,9 @@ func _taste_morale(activity: StringName, delta: float) -> void:
 # --- 佔位外觀 ---
 
 func _setup_visual() -> void:
+	_figure = PixelFigure.create("chr_crew", float(cell_size) / ShipArt.CELL_PX, data.portrait_color)
+	if _figure:
+		add_child(_figure)
 	_name_lbl = Label.new()
 	_name_lbl.text = tr(data.name_key)
 	_name_lbl.add_theme_font_size_override("font_size", 12)
@@ -344,12 +350,16 @@ func _layout_labels() -> void:
 	var k := 1.0 / get_canvas_transform().get_scale().x
 	for l: Label in [_name_lbl, _emoji_lbl, _speech_lbl]:
 		l.scale = Vector2(k, k)
-	_name_lbl.position = Vector2(-_name_lbl.size.x * 0.5 * k, BODY_RADIUS + 1.0)
-	_emoji_lbl.position = Vector2(-_emoji_lbl.size.x * 0.5 * k, -BODY_RADIUS - _emoji_lbl.size.y * k)
-	_speech_lbl.position = Vector2(BODY_RADIUS + 2.0, -BODY_RADIUS - _speech_lbl.size.y * k)
+	var top := PixelFigure.HEAD_PX * _figure.scale.y if _figure else BODY_RADIUS
+	_name_lbl.position = Vector2(-_name_lbl.size.x * 0.5 * k, BODY_RADIUS * (0.3 if _figure else 1.0) + 1.0)
+	_emoji_lbl.position = Vector2(-_emoji_lbl.size.x * 0.5 * k, -top - _emoji_lbl.size.y * k)
+	_speech_lbl.position = Vector2(BODY_RADIUS + 2.0, -top - _speech_lbl.size.y * k)
 
 func _draw() -> void:
-	TopDownFigure.draw(self, BODY_RADIUS, data.portrait_color, facing)
+	if _figure:
+		PixelFigure.draw_shadow(self, _figure.scale.x)
+	else:
+		TopDownFigure.draw(self, BODY_RADIUS, data.portrait_color, facing)
 
 # --- 威脅事件 → 恐懼（勇敢者減免）---
 

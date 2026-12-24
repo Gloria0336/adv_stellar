@@ -170,16 +170,17 @@ func _draw() -> void:
 		return
 	# 砲塔射線
 	for beam in _beams:
-		draw_line(beam.a, beam.b, beam.col, 2.0)
+		draw_line(base.view_point(beam.a, 0.6), base.view_point(beam.b, 0.3), beam.col, 2.0)
 	# 登艦敵
 	for b in _rift.boarders:
 		if b.hp <= 0:
 			continue
-		draw_circle(b.pos, b.data.radius, b.data.color)
-		draw_arc(b.pos, b.data.radius, 0.0, TAU, 16, Color(0, 0, 0, 0.5), 1.5)
+		var at: Vector2 = base.view_point(b.pos, 0.3)
+		draw_circle(at, b.data.radius, b.data.color)
+		draw_arc(at, b.data.radius, 0.0, TAU, 16, Color(0, 0, 0, 0.5), 1.5)
 	# 玩家親戰揮擊閃光
 	if _melee_flash > 0.0 and base._player != null:
-		draw_arc(base._player.position, PLAYER_MELEE_RANGE, 0.0, TAU, 32, Color(0.6, 0.9, 1.0, 0.7), 2.0)
+		draw_arc(base.view_point(base._player.position), PLAYER_MELEE_RANGE, 0.0, TAU, 32, Color(0.6, 0.9, 1.0, 0.7), 2.0)
 
 # --- HUD ---
 

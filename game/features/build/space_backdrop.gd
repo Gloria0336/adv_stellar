@@ -4,6 +4,7 @@ extends Control
 
 const STAR_COUNT := 170
 const PARALLAX := 0.12
+const BG := preload("res://assets/ship/backdrop/bg_space.png")
 const SKY := Color(0.025, 0.035, 0.065)
 
 var _stars: Array[Vector3] = []   # x, y（0..1 正規座標）, z＝亮度
@@ -24,7 +25,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), SKY)
 	var cam := get_viewport().get_camera_2d()
 	var shift := cam.global_position * PARALLAX if cam else Vector2.ZERO
-	var bg := ShipArt.tex("backdrop/bg_space")
+	var bg := BG
 	if bg:      # 整數倍平鋪，隨鏡頭微幅位移
 		var sz := bg.get_size() * maxi(1, roundi(vp.y / 360.0))
 		var o := -Vector2(fposmod(shift.x, sz.x), fposmod(shift.y, sz.y)).round()

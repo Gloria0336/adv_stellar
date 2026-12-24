@@ -367,6 +367,7 @@ func _focus_camera() -> void:
 	# 最大放大倍率：至少能讓單一艙室(1 格)佔畫面寬 50%（不低於原本 3×）
 	_zoom_max = maxf(3.0, (0.5 * vp.x / CELL) / _base_zoom)
 	_cam.follow = not _blueprint_open
+	_cam.bounds = Rect2(_origin_px, deck_px)
 	if _blueprint_open:
 		_zoom_factor = 1.0
 		_apply_zoom()

@@ -56,7 +56,7 @@ var facing := Vector2.RIGHT      # 移動朝向（畫朝向指示用）
 var _prev_pos := Vector2.ZERO
 
 # 佔位外觀：身體色塊 ＋ 頭頂情緒 emoji ＋ 台詞氣泡。
-const BODY_RADIUS := 16.0
+const BODY_RADIUS := 9.0          # 須小於艙門寬（base.DOOR_FRAC）
 const SPEECH_HOLD := 3.0
 var _emoji_lbl: Label
 var _name_lbl: Label
@@ -89,6 +89,7 @@ func setup_nav(p_nav: NavigationCore, p_grid: GridModel, origin: Vector2, p_cell
 
 func _process(delta: float) -> void:
 	tick(delta)
+	_layout_labels()
 
 ## 主迴圈。
 func tick(delta: float) -> void:
@@ -324,32 +325,31 @@ func _taste_morale(activity: StringName, delta: float) -> void:
 func _setup_visual() -> void:
 	_name_lbl = Label.new()
 	_name_lbl.text = tr(data.name_key)
-	_name_lbl.position = Vector2(-BODY_RADIUS - 6, BODY_RADIUS + 2)
 	_name_lbl.add_theme_font_size_override("font_size", 12)
 	add_child(_name_lbl)
 	_emoji_lbl = Label.new()
-	_emoji_lbl.position = Vector2(-12, -BODY_RADIUS - 32)
 	_emoji_lbl.add_theme_font_size_override("font_size", 22)
 	_emoji_lbl.text = CrewMood.emoji(mood)
 	add_child(_emoji_lbl)
 	_speech_lbl = Label.new()
-	_speech_lbl.position = Vector2(BODY_RADIUS + 2, -BODY_RADIUS - 30)
 	_speech_lbl.add_theme_font_size_override("font_size", 13)
 	_speech_lbl.modulate = Color(1, 1, 0.8)
 	_speech_lbl.visible = false
 	add_child(_speech_lbl)
+	_layout_labels()
 	queue_redraw()
 
+## 文字維持固定螢幕大小（不隨鏡頭縮放變糊或變大）。
+func _layout_labels() -> void:
+	var k := 1.0 / get_canvas_transform().get_scale().x
+	for l: Label in [_name_lbl, _emoji_lbl, _speech_lbl]:
+		l.scale = Vector2(k, k)
+	_name_lbl.position = Vector2(-_name_lbl.size.x * 0.5 * k, BODY_RADIUS + 1.0)
+	_emoji_lbl.position = Vector2(-_emoji_lbl.size.x * 0.5 * k, -BODY_RADIUS - _emoji_lbl.size.y * k)
+	_speech_lbl.position = Vector2(BODY_RADIUS + 2.0, -BODY_RADIUS - _speech_lbl.size.y * k)
+
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, BODY_RADIUS, data.portrait_color)
-	draw_arc(Vector2.ZERO, BODY_RADIUS, 0.0, TAU, 24, Color(0, 0, 0, 0.6), 2.0)
-	# 朝向指示：身體邊緣朝移動方向的小三角。
-	var tip := facing * (BODY_RADIUS + 7.0)
-	var base := facing * (BODY_RADIUS - 2.0)
-	var perp := facing.orthogonal() * 5.0
-	draw_colored_polygon(
-		PackedVector2Array([tip, base + perp, base - perp]),
-		Color(0.1, 0.1, 0.12, 0.95))
+	TopDownFigure.draw(self, BODY_RADIUS, data.portrait_color, facing)
 
 # --- 威脅事件 → 恐懼（勇敢者減免）---
 

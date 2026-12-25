@@ -94,7 +94,7 @@
 | `terrain/shrub_a.glb`、`shrub_b.glb`、`mud_b.glb` | 灌木與泥地變化款 |
 | `terrain/cliff.glb`、`cliff_low.glb`、`cliff_corner.glb` | 邊界山壁的一般款、矮款與轉角 |
 | `props/evac_pod.glb` | 母撤離點：直徑 3 的平台，邊緣 `glow_green`，後方是小型撤離艇 |
-| `props/evac_beacon.glb` | 撤離信標：高 1.6 的柱狀裝置，頂端 `glow_green`。**暫不製作**，待專案負責人決定 |
+| `props/evac_beacon.glb` | 撤離信標：高 1.6 的柱狀裝置，頂端 `glow_green`。第二、三層各放一座，啟動後才能從該層撤離。未啟動時的燈由遊戲關掉，不用另做模型 |
 | `props/descent.glb` | 往下層的入口：地洞或樹根間的裂口，直徑 2.8，邊緣 `glow_purple` |
 | `props/awakening.glb` | 覺醒點：外星風格石座，`glow_purple`，高 1.4 |
 | `pickups/pick_bio.glb`、`pick_food.glb` | 生物樣本用 `glow_green`，糧食原料用 `glow_warm`。三種採集物的外形也要不同 |

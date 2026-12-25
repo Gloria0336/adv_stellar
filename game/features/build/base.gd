@@ -4,7 +4,8 @@ extends Node2D
 ## 操作：WASD 移動；E 互動（電梯／AI 控制台）；藍圖模式選模塊→左鍵放置；R 旋轉；右鍵移除；C 船員；K 防衛戰；F 修復。
 
 const CELL := 48
-const ALLOY := &"alloy"
+const ALLOY := ResourceStore.ALLOY
+const START_ALLOY := 1000            # 新遊戲的起始合金
 const UNIT := CELL / ShipView.CELL_M  # 每公尺的世界長度（1 格＝3 公尺）
 const BODY_HALF := 0.2                # 角色寬的一半（公尺）：離牆與門框的距離
 const MOVE_STEP := 2.0               # 碰撞每次推進的最大世界距離
@@ -73,7 +74,9 @@ var _console_hint: Label
 var _hud_inv: Label
 
 func _ready() -> void:
-	_resources = ResourceStore.new({ALLOY: 1000})
+	_resources = ResourceStore.new(Save.inventory())
+	if not Save.meta.has("base"):
+		_resources.add(ALLOY, START_ALLOY)
 	if not Save.world.has("compatibility"):
 		Save.world["compatibility"] = 15
 	EventBus.planet_selected.connect(_on_planet_selected)
@@ -284,8 +287,7 @@ func _save_base() -> void:
 	for d in _deck_placements:
 		decks[str(d)] = _deck_placements[d]
 	Save.meta["base"] = {
-		"v": LAYOUT_VERSION, "alloy": _resources.get_amount(ALLOY),
-		"active_deck": _active_deck, "decks": decks,
+		"v": LAYOUT_VERSION, "active_deck": _active_deck, "decks": decks,
 	}
 	Save.save_layer("meta", Save.meta)
 
@@ -300,7 +302,6 @@ func _load_base() -> bool:
 	for k in decks:
 		_deck_placements[int(k)] = decks[k]
 	_active_deck = int(data.get("active_deck", START_DECK))
-	_resources = ResourceStore.new({ALLOY: int(data.get("alloy", 1000))})
 	return true
 
 # --- 玩家 / 鏡頭 ---
@@ -617,6 +618,7 @@ func _try_repair() -> void:
 		if was_dead:
 			_recompute_flux()
 		EventBus.resource_changed.emit(ALLOY, _resources.get_amount(ALLOY))
+		_save_base()
 		_update_hud()
 		_hint.text = "修復 +25 HP（-10 合金）"
 		return
@@ -741,15 +743,16 @@ func _make_label(parent: Node, pos: Vector2) -> Label:
 	parent.add_child(l)
 	return l
 
+## 合金以外的庫存（合金另有專屬欄位）。
 func _update_inventory_label() -> void:
-	var inv: Dictionary = Save.meta.get("inventory", {})
-	if inv.is_empty():
-		_hud_inv.text = "%s：%s" % [Localization.t("ui.base.inventory"), Localization.t("ui.base.empty")]
-		return
+	var inv := Save.inventory()
 	var parts: Array = []
 	for id in inv:
+		if id == String(ALLOY):
+			continue
 		parts.append("%s×%d" % [Localization.t(id), int(inv[id])])
-	_hud_inv.text = "%s：%s" % [Localization.t("ui.base.inventory"), ", ".join(parts)]
+	var items: String = Localization.t("ui.base.empty") if parts.is_empty() else ", ".join(parts)
+	_hud_inv.text = "%s：%s" % [Localization.t("ui.base.other_inventory"), items]
 
 func _on_pick(m: ModuleData) -> void:
 	_selected = m

@@ -109,7 +109,7 @@ ui.exp.cant,無法施放（PSI 不足或冷卻中）,Cannot cast (PSI or cooldow
 ability.dash,衝刺,Dash
 ability.scan,掃描,Scan
 ability.pulse,脈衝,Pulse
-ui.base.inventory,母船庫存,Ship Inventory
+ui.base.other_inventory,其他庫存,Other Supplies
 ui.base.empty,（空）,(empty)
 crew.axis.energy,精力,Energy
 crew.axis.satiation,飽食,Satiation

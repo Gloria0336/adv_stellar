@@ -23,7 +23,7 @@ const RUN_AUTOSAVE := 2.0
 const PULSE_RADIUS := 170.0
 const PULSE_DMG := 45
 const MAX_LAYER := 3
-const ALLOY := &"res.alloy"
+const ALLOY := ResourceStore.ALLOY
 
 enum State { PLAYING, ENDED }
 
@@ -344,10 +344,9 @@ func _load_pod() -> void:
 	_flash_msg("ui.exp.loaded" if moved > 0 else "ui.exp.full")
 
 func _extract() -> void:
-	var inv: Dictionary = Save.meta.get("inventory", {})
+	var inv := Save.inventory()
 	_pod.merge_into(inv)
 	_backpack.merge_into(inv)
-	Save.meta["inventory"] = inv
 	Save.save_layer("meta", Save.meta)
 	EventBus.extraction_completed.emit(true)
 	Save.clear_run()

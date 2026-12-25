@@ -1,6 +1,6 @@
 # 遠征 3D 美術規格：原始叢林星
 
-2026-12-25 專案負責人已核可。目前進行第 0 批，第 0 批的模型經專案負責人同意後才做第 1 批。
+2026-12-25 專案負責人已核可。第 0 批的風格已同意，目前進行「第 0 批修正」與第 1 批。
 
 風格、角色比例、檔案格式與材質規則沿用[母船 3D 美術規格](MOTHERSHIP_3D_SPEC.md)。本文件只寫遠征不同或新增的部分，兩份不同時以本文件為準。
 
@@ -94,7 +94,7 @@
 | `terrain/shrub_a.glb`、`shrub_b.glb`、`mud_b.glb` | 灌木與泥地變化款 |
 | `terrain/cliff.glb`、`cliff_low.glb`、`cliff_corner.glb` | 邊界山壁的一般款、矮款與轉角 |
 | `props/evac_pod.glb` | 母撤離點：直徑 3 的平台，邊緣 `glow_green`，後方是小型撤離艇 |
-| `props/evac_beacon.glb` | 撤離信標：高 1.6 的柱狀裝置，頂端 `glow_green`。是否採用待專案負責人決定 |
+| `props/evac_beacon.glb` | 撤離信標：高 1.6 的柱狀裝置，頂端 `glow_green`。**暫不製作**，待專案負責人決定 |
 | `props/descent.glb` | 往下層的入口：地洞或樹根間的裂口，直徑 2.8，邊緣 `glow_purple` |
 | `props/awakening.glb` | 覺醒點：外星風格石座，`glow_purple`，高 1.4 |
 | `pickups/pick_bio.glb`、`pick_food.glb` | 生物樣本用 `glow_green`，糧食原料用 `glow_warm`。三種採集物的外形也要不同 |
@@ -103,6 +103,12 @@
 | `props/wpn_blade.glb`、`wpn_blaster.glb` | 主角的光刃與槍，握把中心在原點，前端朝 +Z |
 
 主角沿用 `game/assets/ship3d/characters/chr_heroine.glb`，保留 `idle`、`walk`，新增 `run`、`melee`、`shoot`、`hurt`、`down`，並在右手加名為 `hand_r` 的掛點。`run`、`idle`、`walk` 要能循環，其餘播一次；`down` 停在倒地姿勢。
+
+審查圖放在 `docs/art3d/samples/`，1280×720，鏡頭同第 0 批：
+
+- `sample_expedition_1.png`：用修正後的第 0 批加第 1 批，排出表層的一角，包含撤離點、往下層的入口、山壁、三種採集物和三種生物。
+- `sample_expedition_1_deep.png`：深層的一角，用 `ground_deep`、`tree_root`、`awakening`。
+- `sample_expedition_heroine.png`：主角 5 個新動作各一格，含手持光刃與槍。
 
 ## 驗收條件
 

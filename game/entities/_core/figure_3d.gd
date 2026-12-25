@@ -102,6 +102,12 @@ func hold(item: Node3D) -> void:
 	grip.bone_name = "hand_r"
 	skel.add_child(grip)
 	grip.add_child(item)
-	# 規格：掛點 +Z 是武器前端，手垂下時應朝下。現有模型前後相反，朝上就轉回來。
-	if skel.get_bone_global_rest(bone).basis.z.y > 0.0:
-		item.rotation.x = PI
+	# 規格：射擊時掛點的 +Z（武器前端）朝角色前方、+Y 朝上。實際擺出射擊姿勢來量，哪個方向
+	# 相反就轉哪個，所以模型修好後不會轉兩次，不管修的是骨架還是動畫。
+	_anim.play("shoot")
+	_anim.seek(0.1, true)
+	var pose := global_basis.inverse() * skel.global_basis * skel.get_bone_global_pose(bone).basis
+	var front := -1.0 if pose.z.z < 0.0 else 1.0
+	var up := -1.0 if pose.y.y < 0.0 else 1.0
+	item.basis = Basis(Vector3(front * up, 0, 0), Vector3(0, up, 0), Vector3(0, 0, front))
+	_anim.play("idle")

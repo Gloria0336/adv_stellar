@@ -29,6 +29,7 @@ const CREATURE_MODELS := {
 var _region: Vector2                  # 區域大小（2D 單位）
 var _focus := Vector2.INF             # 鏡頭目前對準的 2D 點
 var _canopies: Array = []             # {pos, alpha, parts:[{mesh, solid, faded}]}
+var _beacon: Node3D
 var _beasts: Array = []               # {data, fig, last, cd, gone}
 var _pickups: Array = []              # {data, node}
 var _shots: Array[MeshInstance3D] = []
@@ -51,7 +52,7 @@ func setup(region: Vector2) -> void:
 # --- 每層的場景 ---
 
 ## 重建一層的地形、設施與生物。
-func rebuild(layer: int, field: ObstacleField, pad: Vector2, descent: Vector2, has_descent: bool, creatures: Array) -> void:
+func rebuild(layer: int, field: ObstacleField, exit: Vector2, landing: Vector2, descent: Vector2, has_descent: bool, creatures: Array) -> void:
 	for n in _root.get_children():
 		n.queue_free()
 	for b in _beasts:
@@ -63,9 +64,14 @@ func rebuild(layer: int, field: ObstacleField, pad: Vector2, descent: Vector2, h
 	_queue_ground(layer)
 	_queue_cliffs()
 	_queue_outer_trees()
-	_queue_obstacles(layer, field, [pad, descent])
+	_queue_obstacles(layer, field, [exit, landing, descent])
 	_flush_all()
-	_place("props/evac_pod", pad)
+	_beacon = null
+	if exit == landing:
+		_place("props/evac_pod", exit)
+	else:
+		_beacon = _place("props/evac_beacon", exit)
+		set_beacon_lit(false)
 	if has_descent:
 		_place("props/descent", descent)
 	for e in creatures:
@@ -74,12 +80,18 @@ func rebuild(layer: int, field: ObstacleField, pad: Vector2, descent: Vector2, h
 			fig.rotation.y = atan2(e.facing.x, e.facing.y)
 			_beasts.append({"data": e, "fig": fig, "last": e.pos, "cd": 0.0, "gone": 0.0})
 
-func _place(path: String, at: Vector2) -> void:
+func _place(path: String, at: Vector2) -> Node3D:
 	var n := _model(path)
 	if n:
 		_light(n, true)
 		n.position = to_3d(at)
 		_root.add_child(n)
+	return n
+
+func set_beacon_lit(on: bool) -> void:
+	if _beacon and _beacon.get_meta("lit", not on) != on:
+		_beacon.set_meta("lit", on)
+		_light(_beacon, on)
 
 ## 同一格每次都選到一樣的外觀；不用遊戲的亂數，才不會改變關卡內容。
 static func _pick(x: int, y: int, salt: int) -> int:

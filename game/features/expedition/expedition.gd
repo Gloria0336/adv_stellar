@@ -10,6 +10,9 @@ const REGION_W := 1800.0
 const REGION_H := 1200.0
 const PAD := Vector2(190, 600)
 const PAD_R := 60.0
+const BEACONS := {2: Vector2(990, 270), 3: Vector2(1170, 930)}   # 第二、三層的撤離信標（固定地標）
+const BEACON_HOLD := 8.0              # 停留幾秒才啟動
+const BEACON_NOISE := 1.2             # 啟動中的聲音，會引來附近的野獸
 const DESCENT := Vector2(1620, 600)
 const DESCENT_R := 56.0
 const PICKUP_R := 34.0
@@ -47,6 +50,7 @@ var _autosave_t := RUN_AUTOSAVE
 var _obstacles: ObstacleField
 var _layer := 1
 var _max_layer := MAX_LAYER
+var _beacon_t := 0.0             # 本層信標的啟動進度（秒）
 
 # 戰鬥
 var _combat: CombatSystem
@@ -144,12 +148,13 @@ func _gen_layer() -> void:
 	_combat.projectiles.clear()
 	_combat.pending_drops.clear()
 	_pickups.clear()
-	_obstacles.generate(_layer, [PAD, DESCENT], maxf(PAD_R, DESCENT_R) + 50.0)
+	_beacon_t = 0.0
+	_obstacles.generate(_layer, [PAD, DESCENT, _exit_pos()], maxf(PAD_R, DESCENT_R) + 50.0)
 	_spawn_pickups()
 	_combat.spawn_layer(_layer, Rect2(420, 140, 1280, 920), PAD, 300.0)
 	_player.position = PAD
 	_sprint = SPRINT_MAX
-	_view.rebuild(_layer, _obstacles, PAD, DESCENT, _layer < _max_layer, _combat.creatures)
+	_view.rebuild(_layer, _obstacles, _exit_pos(), PAD, DESCENT, _layer < _max_layer, _combat.creatures)
 
 func _spawn_pickups() -> void:
 	for i in 10 + _layer * 2:
@@ -193,8 +198,11 @@ func _process(delta: float) -> void:
 
 	_char.update(delta)
 
+	var activating := _update_beacon(delta)
+
 	# 感知 AI ＋ 戰鬥
-	var noise := 0.1 + (0.5 if _sprinting else 0.0) + (0.8 if _noise_t > 0.0 else 0.0)
+	var noise := 0.1 + (0.5 if _sprinting else 0.0) + (0.8 if _noise_t > 0.0 else 0.0) \
+		+ (BEACON_NOISE if activating else 0.0)
 	var hit := _combat.update(delta, _player.position, noise, _obstacles)
 	if hit > 0:
 		_char.hp = maxi(0, _char.hp - hit)
@@ -237,8 +245,31 @@ func _auto_pickup() -> void:
 			else:
 				_flash_msg("ui.exp.full")
 
+## 本層的撤離處：表層是母撤離點，第二、三層是信標。
+func _exit_pos() -> Vector2:
+	return BEACONS.get(_layer, PAD)
+
+func _exit_ready() -> bool:
+	return not BEACONS.has(_layer) or _beacon_t >= BEACON_HOLD
+
+func _at_exit() -> bool:
+	return _player != null and _player.position.distance_to(_exit_pos()) <= PAD_R
+
+## 站在可用的撤離處：可以裝倉與撤離。
 func _on_pad() -> bool:
-	return _player != null and _player.position.distance_to(PAD) <= PAD_R
+	return _at_exit() and _exit_ready()
+
+## 站在信標旁累積到 BEACON_HOLD 秒就啟動；提早離開會以兩倍速度倒退。回傳是否正在啟動。
+func _update_beacon(delta: float) -> bool:
+	if _exit_ready():
+		return false
+	if not _at_exit():
+		_beacon_t = maxf(0.0, _beacon_t - delta * 2.0)
+		return false
+	_beacon_t = minf(BEACON_HOLD, _beacon_t + delta)
+	if _exit_ready():
+		_flash_msg("ui.exp.beacon_ready")
+	return true
 
 func _near_descent() -> bool:
 	return _player != null and _layer < _max_layer and _player.position.distance_to(DESCENT) <= DESCENT_R
@@ -412,7 +443,11 @@ func _update_view(delta: float) -> void:
 	_view.sync_creatures(delta)
 	_view.sync_pickups(_pickups, _scan_t > 0.0, func(id: StringName) -> Color: return _res_color.get(id, Color.WHITE))
 	_view.sync_shots(_combat.projectiles)
-	var hidden: Array[Vector2] = [_player.position]
+	var exit := _exit_pos()
+	if BEACONS.has(_layer):
+		# 啟動中每半秒閃一次，啟動後恆亮
+		_view.set_beacon_lit(_exit_ready() or (_beacon_t > 0.0 and fmod(_beacon_t, 1.0) < 0.5))
+	var hidden: Array[Vector2] = [_player.position, exit]
 	for e in _combat.creatures:
 		hidden.append(e.pos)
 	for p in _pickups:
@@ -432,6 +467,12 @@ func _update_view(delta: float) -> void:
 				cone = Color(1.0, 0.3, 0.3, 0.09)
 			var half := deg_to_rad(a.fov * 0.5)
 			_view.fx_sector(e.pos, 0.0, a.sight, e.facing.angle() - half, e.facing.angle() + half, cone)
+	# 信標範圍與啟動進度
+	if BEACONS.has(_layer):
+		_view.fx_sector(exit, PAD_R - 5.0, PAD_R, 0.0, TAU, Color(0.75, 0.85, 0.8, 0.35))
+		if _beacon_t > 0.0:
+			_view.fx_sector(exit, PAD_R - 5.0, PAD_R, -PI / 2.0, -PI / 2.0 + TAU * _beacon_t / BEACON_HOLD,
+				ExpeditionView.GLOW_COLORS["glow_green"], 0.05)
 	var at := _player.position
 	# 近戰揮擊
 	if _melee_t > 0.0:
@@ -449,7 +490,7 @@ func _update_view(delta: float) -> void:
 
 ## 文字與血條畫在 3D 畫面上層，位置由 3D 換算成螢幕座標。
 func _draw() -> void:
-	_label(PAD, "ui.exp.pod", Color(0.6, 1.0, 0.75))
+	_label(_exit_pos(), "ui.exp.beacon" if BEACONS.has(_layer) else "ui.exp.pod", Color(0.6, 1.0, 0.75))
 	if _layer < _max_layer:
 		_label(DESCENT, "ui.exp.descent", Color(0.85, 0.7, 1.0))
 	for p in _pickups:

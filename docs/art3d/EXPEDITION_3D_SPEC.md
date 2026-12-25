@@ -114,7 +114,7 @@
 
 第 0 批的 3 項已修好。第 1 批的尺寸、材質、三角面數與動畫數量都符合規格。放進遊戲引擎後，有 6 件要改：
 
-- [ ] `chr_heroine.glb` 的 `hand_r`：方向前後相反，槍口和刀尖都指向主角自己。把掛點繞自己的 X 軸轉 180 度。`shoot` 時掛點的 +Z 要朝角色前方（偏差 15 度內）、+Y 朝上；`melee` 時刀尖要往外揮。修好後重算 `sample_expedition_heroine.png`。
+- [ ] `chr_heroine.glb` 的 `hand_r`：方向前後相反，槍口和刀尖都指向主角自己。把掛點繞自己的 Y 軸轉 180 度（上下方向原本是對的，不要翻）。`shoot` 時掛點的 +Z 要朝角色前方（偏差 15 度內）、+Y 朝上；`melee` 時刀尖要往外揮。修好後重算 `sample_expedition_heroine.png`。
 - [ ] `terrain/cliff.glb`、`cliff_low.glb`、`cliff_corner.glb`：平直的牆面和整齊的方格頂，看起來像水泥牆。改成天然岩壁：正面由大小不同的岩塊前後錯落 0.2–0.5，頂緣高低不齊，頂面不要方格。左右兩端的輪廓固定，才能相接。
 - [ ] `creatures/cre_ambusher.glb`：背殼是方盒加整齊色塊，看起來像小車。改成不規則的隆起，像一塊長了苔的岩石，由 5–8 個大小不同的岩塊組成。拿掉頂面的長方形色塊。
 - [ ] `props/evac_beacon.glb`：發光處被黑色頂蓋遮住，從上方看不出是撤離設施。拿掉頂蓋，讓 `glow_green` 露在最頂端，並在底座加一圈 `glow_green`。

@@ -687,10 +687,10 @@ func _build_ui() -> void:
 	_update_hud()
 
 func _build_blueprint_ui(layer: CanvasLayer) -> void:
-	var vp := get_viewport().get_visible_rect().size
+	# 用錨點貼齊底邊，視窗改變大小時跟著移動（從編輯器執行時視窗會先以極小尺寸啟動）
 	_toolbar = PanelContainer.new()
-	_toolbar.position = Vector2(0, vp.y - TOOLBAR_H)
-	_toolbar.custom_minimum_size = Vector2(vp.x, TOOLBAR_H)
+	_toolbar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_toolbar.offset_top = -TOOLBAR_H
 	_toolbar.visible = false
 	layer.add_child(_toolbar)
 
@@ -710,7 +710,7 @@ func _build_blueprint_ui(layer: CanvasLayer) -> void:
 		_cat_buttons[cat[0]] = cb
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(vp.x - 24, 104)
+	scroll.custom_minimum_size = Vector2(0, 104)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	col.add_child(scroll)
 	_module_btn_box = HBoxContainer.new()
@@ -721,7 +721,11 @@ func _build_blueprint_ui(layer: CanvasLayer) -> void:
 	bp.text = "🔧 " + Localization.t("ui.base.blueprint")
 	bp.toggle_mode = true
 	bp.custom_minimum_size = Vector2(140, 38)
-	bp.position = Vector2(vp.x - 152, vp.y - 50)
+	bp.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	bp.offset_left = -152
+	bp.offset_top = -50
+	bp.offset_right = -12
+	bp.offset_bottom = -12
 	bp.toggled.connect(_on_blueprint_toggled)
 	layer.add_child(bp)
 

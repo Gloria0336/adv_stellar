@@ -14,14 +14,13 @@ const CONSOLE_DECK := 3              # AI 控制台所在層（核心層）
 const CONSOLE_CELL := Vector2i(4, 6) # 核心層內的控制台格
 const CONSOLE_RANGE := 1.4 * CELL
 const CREW_DECK := 3                 # 範例船員所在層
-# 鏡頭：平時 3D 畫面跟隨主角，畫面高約 3.5 格；藍圖模式改看整層的 2D 平面圖。
+# 鏡頭：3D 畫面跟隨主角，畫面高約 3.5 格。藍圖模式用同一個畫面，只是能拉遠到看見整層。
 const VIEW_CELLS := 3.5
 const VIEW_ZOOM := Vector2(0.45, 2.0) # 平時滾輪倍率的範圍
+const BLUEPRINT_ZOOM_MIN := 0.18       # 藍圖模式可拉遠到的倍率
 const WALK_SPEED_SCALE := 0.6         # 近看時的走動速度倍率
 const HUD_TOP_H := 128.0              # 上方文字區高
 const TOOLBAR_H := 158.0              # 藍圖工具列高
-# 藍圖模式的滾輪縮放：相對「單層填滿畫面」的基準，最小 40%。
-const ZOOM_MIN := 0.4
 const ZOOM_STEP := 1.1
 const CATEGORIES := [
 	[&"power", "module.cat.power"],
@@ -43,17 +42,12 @@ var _resources: ResourceStore
 var _modules: Array[ModuleData] = []
 var _selected: ModuleData = null
 var _rot := 0
-var _hover_cell := Vector2i(-1, -1)
 var _net_flux := 0
 var _powered: Dictionary = {}
 var _player: Node2D
 var _cam: CameraRig
-var _base_zoom := 1.0        # 當前層填滿畫面的基準縮放
-var _view_zoom := 1.0        # 平時的滾輪倍率
+var _view_zoom := 1.0        # 滾輪倍率
 var _view: ShipView          # 3D 畫面
-var _backdrop: CanvasLayer   # 藍圖模式的星空（3D 畫面有自己的星空）
-var _zoom_factor := 1.0      # 藍圖模式的滾輪倍率（相對基準・上限見 _zoom_max）
-var _zoom_max := 3.0         # 滾輪倍率上限：每層動態算到「單格佔畫面 50%」（_focus_camera 設定）
 var _origin_px := Vector2.ZERO
 
 var _crew: Array[CrewMember] = []
@@ -79,7 +73,6 @@ var _console_hint: Label
 var _hud_inv: Label
 
 func _ready() -> void:
-	_build_backdrop()
 	_resources = ResourceStore.new({ALLOY: 1000})
 	if not Save.world.has("compatibility"):
 		Save.world["compatibility"] = 15
@@ -96,20 +89,10 @@ func _ready() -> void:
 	_view.setup(CELL, _origin_px)
 	_spawn_player_and_camera()
 	_spawn_crew()
-	_apply_view_mode()
 	_recompute_flux()
 	if not loaded:
 		_save_base()   # 首次或舊版佈局 → 立即寫入 v3
 	queue_redraw()
-
-func _exit_tree() -> void:
-	get_viewport().disable_3d = false
-
-func _build_backdrop() -> void:
-	_backdrop = CanvasLayer.new()
-	_backdrop.layer = -10
-	add_child(_backdrop)
-	_backdrop.add_child(SpaceBackdrop.new())
 
 # --- 七層布局 / 當前層網格 ---
 
@@ -165,7 +148,7 @@ func _persist_active_deck() -> void:
 
 func _process(_delta: float) -> void:
 	_sync_view()
-	_hover_cell = _world_to_cell(_mouse_world())
+	_update_ghost()
 	_hud_layer.text = "甲板 Deck：%s (%d/%d)" % [
 		DeckLayout.deck_name(_active_deck), _active_deck + 1, DeckLayout.deck_count()]
 	_hud_clock.text = "%s  Day %d  %s" % [Localization.t("ui.base.clock"), ShipClock.day, ShipClock.hhmm()]
@@ -355,74 +338,65 @@ func _spawn_cell() -> Vector2i:
 					best = cell
 	return best
 
-## 鏡頭：藍圖模式讓整層落在上方文字與下方工具列之間；平時跟隨主角，3D 鏡頭依它的位置與縮放換算。
-## _base_zoom＝整層填滿可視區的縮放，藍圖模式的滾輪倍率疊在其上。
+## 鏡頭跟隨主角，3D 鏡頭依它的位置與縮放換算。
 func _focus_camera() -> void:
 	if _cam == null:
 		return
-	var deck_px := Vector2(DeckLayout.deck_cols(_active_deck), DeckLayout.deck_rows(_active_deck)) * CELL
-	var vp := get_viewport().get_visible_rect().size
-	var free_h := vp.y - HUD_TOP_H - TOOLBAR_H
-	_base_zoom = minf(vp.x * 0.82 / deck_px.x, free_h * 0.94 / deck_px.y)
-	# 最大放大倍率：至少能讓單一艙室(1 格)佔畫面寬 50%（不低於原本 3×）
-	_zoom_max = maxf(3.0, (0.5 * vp.x / CELL) / _base_zoom)
-	_cam.follow = not _blueprint_open
-	_cam.bounds = Rect2(_origin_px, deck_px)
-	if _blueprint_open:
-		_zoom_factor = 1.0
-		_apply_zoom()
-		_cam.center_on(_origin_px + deck_px * 0.5
-			+ Vector2(0, (TOOLBAR_H - HUD_TOP_H) * 0.5 / _base_zoom))
-	else:
-		_apply_zoom()
-		_cam.snap_home()
+	_cam.bounds = Rect2(_origin_px, Vector2(DeckLayout.deck_cols(_active_deck), DeckLayout.deck_rows(_active_deck)) * CELL)
+	_apply_zoom()
+	_cam.snap_home()
 
 func _apply_zoom() -> void:
 	if _cam != null:
-		var z := _base_zoom * _zoom_factor if _blueprint_open \
-			else get_viewport().get_visible_rect().size.y / (VIEW_CELLS * CELL) * _view_zoom
+		var z := get_viewport().get_visible_rect().size.y / (VIEW_CELLS * CELL) * _view_zoom
 		_cam.zoom = Vector2(z, z)
 
-## 滾輪縮放：平時與藍圖模式各記各的倍率。
 func _adjust_zoom(mult: float) -> void:
-	if _blueprint_open:
-		_zoom_factor = clampf(_zoom_factor * mult, ZOOM_MIN, _zoom_max)
-	else:
-		_view_zoom = clampf(_view_zoom * mult, VIEW_ZOOM.x, VIEW_ZOOM.y)
+	_view_zoom = clampf(_view_zoom * mult, BLUEPRINT_ZOOM_MIN if _blueprint_open else VIEW_ZOOM.x, VIEW_ZOOM.y)
 	_apply_zoom()
 
 # --- 3D 畫面 ---
 
-## 切換 3D 畫面與藍圖平面圖。
-func _apply_view_mode() -> void:
-	_view.visible = not _blueprint_open
-	_backdrop.visible = _blueprint_open
-	get_viewport().disable_3d = _blueprint_open
-	_player.flat = _blueprint_open
-	for c in _crew:
-		c.flat = _blueprint_open
-	if not _blueprint_open:
-		_rebuild_view()
-
-## 甲板、模塊或供電有變時重建（藍圖模式中先不建，關閉時一次更新）。
+## 甲板、模塊或供電有變時重建。
 func _rebuild_view() -> void:
-	if _view != null and not _blueprint_open:
+	if _view != null:
 		_view.rebuild(_active_deck, _grid, _same_room, _is_online,
 			CONSOLE_CELL if _active_deck == CONSOLE_DECK else Vector2i(-1, -1))
 
 func _sync_view() -> void:
-	if not _blueprint_open:
-		_view.look_at_ground(_cam.global_position, get_viewport().get_visible_rect().size.y / _cam.zoom.y)
+	_view.look_at_ground(_cam.global_position, get_viewport().get_visible_rect().size.y / _cam.zoom.y)
 
-## 世界座標（可帶高度，公尺）畫在 2D 圖層上的位置：平時依 3D 鏡頭投影，藍圖模式不變。
+## 世界座標（可帶高度，公尺）依 3D 鏡頭投影到 2D 圖層上的位置。
 func view_point(p: Vector2, height := 0.0) -> Vector2:
-	if _blueprint_open:
-		return p
 	return get_canvas_transform().affine_inverse() * _view.to_screen(p, height)
 
 func _mouse_world() -> Vector2:
-	return get_global_mouse_position() if _blueprint_open \
-		else _view.to_ground(get_viewport().get_mouse_position())
+	return _view.to_ground(get_viewport().get_mouse_position())
+
+# --- 藍圖模式：半透明預覽 ---
+
+## 選中模塊的放置位置（左上格）：模塊以滑鼠為中心。
+func _ghost_origin() -> Vector2i:
+	return _world_to_cell(_mouse_world() - Vector2(_eff_dims(_selected, _rot) - Vector2i.ONE) * CELL * 0.5)
+
+## 滑鼠在介面上或沒選模塊時不顯示。
+func _update_ghost() -> void:
+	if _selected == null or get_viewport().gui_get_hovered_control() != null:
+		_view.hide_ghost()
+		return
+	var at := _ghost_origin()
+	_view.show_ghost(_selected, at, _rot, _place_error(at) == "")
+
+## 不能放在這裡的原因；可以放回空字串。
+func _place_error(at: Vector2i) -> String:
+	for c in _grid.footprint(at, _selected, _rot):
+		if not DeckLayout.is_buildable(_active_deck, c.x, c.y):
+			return "只能建在可建格（避開固定艙與電梯）"
+	if not _grid.can_place(at, _selected, _rot):
+		return "無法放置：與其他模塊重疊"
+	if not _resources.can_afford(ALLOY, _selected.cost):
+		return "合金不足"
+	return ""
 
 func _cell_center(c: Vector2i) -> Vector2:
 	return _origin_px + Vector2(c.x * CELL + CELL * 0.5, c.y * CELL + CELL * 0.5)
@@ -734,9 +708,11 @@ func _build_blueprint_ui(layer: CanvasLayer) -> void:
 func _on_blueprint_toggled(pressed: bool) -> void:
 	_blueprint_open = pressed
 	_toolbar.visible = pressed
-	_focus_camera()
-	_apply_view_mode()
-	if not pressed:
+	_view.show_build_area(pressed)
+	if pressed:
+		_hint.text = "選模塊後左鍵放置 / R 旋轉 / 右鍵移除 / Esc 取消選取 / 滾輪可拉遠看整層"
+	else:
+		_adjust_zoom(1.0)      # 拉遠超過平時範圍時收回來
 		_selected = null
 		_hint.text = "已關閉藍圖模式"
 		_update_hud()
@@ -786,7 +762,7 @@ func _update_hud() -> void:
 		"font_color", Color(1, 0.4, 0.4) if _net_flux < 0 else Color(0.5, 1, 0.6))
 	if _selected:
 		var d := _eff_dims(_selected, _rot)
-		_hud_sel.text = "選中 Selected：%s [%dx%d] (R 旋轉)" % [Localization.t(_selected.name_key), d.x, d.y]
+		_hud_sel.text = "選中 Selected：%s [%dx%d]" % [Localization.t(_selected.name_key), d.x, d.y]
 	else:
 		_hud_sel.text = "選中 Selected：— (R 旋轉)"
 
@@ -821,30 +797,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_adjust_zoom(1.0 / ZOOM_STEP)
 			return
-		var c := _world_to_cell(_mouse_world())
-		if not _grid.in_bounds(c):
-			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if _selected == null and _wave != null and _wave.phase == WaveSystem.Phase.WAVE:
 				_wave.player_melee(_player.position, _player.facing)
 			else:
-				_try_place(c)
+				_try_place()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_try_remove(c)
+			_try_remove(_world_to_cell(_mouse_world()))
 
-func _try_place(c: Vector2i) -> void:
+func _try_place() -> void:
 	if _selected == null:
-		_hint.text = "先按右下「藍圖模式」並選一個模塊"
+		_hint.text = "先選一個模塊" if _blueprint_open else "先按右下「藍圖模式」並選一個模塊"
 		return
-	for fc in _grid.footprint(c, _selected, _rot):
-		if not DeckLayout.is_buildable(_active_deck, fc.x, fc.y):
-			_hint.text = "只能建在可建格（避開固定艙與電梯）"
-			return
-	if not _grid.can_place(c, _selected, _rot):
-		_hint.text = "無法放置：超界／重疊"
-		return
-	if not _resources.can_afford(ALLOY, _selected.cost):
-		_hint.text = "合金不足"
+	var c := _ghost_origin()
+	var error := _place_error(c)
+	if error != "":
+		_hint.text = error
 		return
 	_resources.spend(ALLOY, _selected.cost)
 	_grid.place(c, _selected, _rot)
@@ -914,44 +882,14 @@ func _ship_instances() -> Array:
 				"flux": int(m.flux), "is_relay": bool(m.is_relay)})
 	return inst
 
-# --- 渲染（當前層俯視平面 ＋ 下方各層的船體輪廓）---
-
-const HULL_DEPTH := 3        # 往下最多顯示幾層
-const HULL_STEP := 15.0      # 每層往下錯開的距離
-
-## 地形區顏色（§5.2・三區）：藍圖模式用。核心偏冷藍／中間偏綠／外圍偏暖黃。
-func _zone_tint(zone: StringName) -> Color:
-	match zone:
-		&"core":   return Color(0.74, 0.84, 1.00)
-		&"middle": return Color(0.82, 0.96, 0.86)
-		&"outer":  return Color(1.00, 0.95, 0.82)
-		_:         return Color.WHITE
+# --- 2D 疊圖（艙室由 ShipView 以 3D 顯示，這裡只疊名牌與損壞標示）---
 
 func _draw() -> void:
-	var d := _active_deck
-	if _blueprint_open:
-		_draw_lower_decks(d)
-		_draw_plan(d)
-	else:      # 艙室由 ShipView 以 3D 顯示，這裡只疊名牌與損壞標示
-		for p in _grid.placements:
-			_draw_module_status(p)
-		if d == CONSOLE_DECK:
-			_draw_tag(view_point(_cell_rect(CONSOLE_CELL).position + Vector2(CELL * 0.5, 0), ShipView.WALL_H),
-				Localization.t("ui.base.console"), CELL)
-
-	# hover 預覽（只在可建格顯示）
-	if _selected and _grid.in_bounds(_hover_cell):
-		var buildable := true
-		for fc in _grid.footprint(_hover_cell, _selected, _rot):
-			if not DeckLayout.is_buildable(d, fc.x, fc.y):
-				buildable = false
-				break
-		var ok := buildable and _grid.can_place(_hover_cell, _selected, _rot) \
-			and _resources.can_afford(ALLOY, _selected.cost)
-		var pd := _eff_dims(_selected, _rot)
-		var pr := Rect2(_origin_px + Vector2(_hover_cell.x * CELL, _hover_cell.y * CELL),
-			Vector2(pd.x * CELL - 2, pd.y * CELL - 2))
-		draw_rect(pr, Color(0.4, 1, 0.5, 0.35) if ok else Color(1, 0.3, 0.3, 0.35), true)
+	for p in _grid.placements:
+		_draw_module_status(p)
+	if _active_deck == CONSOLE_DECK:
+		_draw_tag(view_point(_cell_rect(CONSOLE_CELL).position + Vector2(CELL * 0.5, 0), ShipView.WALL_H),
+			Localization.t("ui.base.console"), CELL)
 
 func _cell_rect(c: Vector2i) -> Rect2:
 	return Rect2(_origin_px + Vector2(c * CELL), Vector2(CELL, CELL))
@@ -959,55 +897,10 @@ func _cell_rect(c: Vector2i) -> Rect2:
 func _is_online(p: Dictionary) -> bool:
 	return _powered.get(_pkey(_active_deck, p.origin), false) and not is_module_disabled(p.id)
 
-## 藍圖模式：整層縮得很小，像素圖會破碎，改用色塊平面圖。
-func _draw_plan(d: int) -> void:
-	_draw_hull_plate(d, Vector2(DeckLayout.deck_cols(d), DeckLayout.deck_rows(d)) * CELL * 0.5, 1.0,
-		Color(0.50, 0.66, 0.78), Color(0.13, 0.16, 0.21))
-	draw_set_transform(Vector2.ZERO)
-	for r in DeckLayout.deck_rows(d):
-		for c in DeckLayout.deck_cols(d):
-			var rect := _cell_rect(Vector2i(c, r)).grow(-1.5)
-			if DeckLayout.is_elevator(d, c, r):
-				draw_rect(rect, Color("1f7f91"))
-				for s: float in [-1.0, 1.0]:
-					var m := rect.get_center()
-					draw_polyline(PackedVector2Array([m + Vector2(-8, 5 * s), m + Vector2(0, 13 * s), m + Vector2(8, 5 * s)]),
-						Color("b5f3f2"), 3.0)
-			elif DeckLayout.is_fixed(d, c, r):
-				draw_rect(rect, Color("2b2d33"))
-			elif DeckLayout.is_buildable(d, c, r):
-				draw_rect(rect, _zone_tint(DeckLayout.zone_at(d, c, r)).darkened(0.45))
-	for p in _grid.placements:
-		var mr := _module_rect(p)
-		var online := _is_online(p)
-		draw_rect(mr, p.module.color.darkened(0.15) if online else p.module.color.lerp(Color("44464b"), 0.7))
-		draw_rect(mr, p.module.color.lightened(0.4) if online else Color("e8555a"), false, 2.5)
-		_draw_module_status(p)
-
 func _module_rect(p: Dictionary) -> Rect2:
 	return Rect2(_cell_rect(p.origin).position, Vector2(_eff_dims(p.module, p.rot) * CELL)).grow(-1.5)
 
-## 下方各層依深度往下錯開、縮小、變暗（§5.1 2.5D 堆疊）。
-func _draw_lower_decks(d: int) -> void:
-	var center := Vector2(DeckLayout.deck_cols(d), DeckLayout.deck_rows(d)) * CELL * 0.5
-	for k in range(mini(HULL_DEPTH, DeckLayout.deck_count() - 1 - d), 0, -1):
-		var shade := 1.0 - 0.28 * k
-		_draw_hull_plate(d + k, center + Vector2(0, HULL_STEP * k), 1.0 - 0.03 * k,
-			Color(0.20, 0.27, 0.36) * shade, Color(0.08, 0.11, 0.16) * shade)
-	draw_set_transform(Vector2.ZERO)
-
-func _draw_hull_plate(d: int, center: Vector2, scl: float, edge: Color, fill: Color) -> void:
-	edge.a = 1.0
-	fill.a = 1.0
-	draw_set_transform(_origin_px + center, 0.0, Vector2(scl, scl))
-	var half := Vector2(DeckLayout.deck_cols(d), DeckLayout.deck_rows(d)) * CELL * 0.5
-	for layer: Array in [[8.0, edge], [6.5, fill]]:      # 先外緣、後填色 → 只留外輪廓線
-		for r in DeckLayout.deck_rows(d):
-			for c in DeckLayout.deck_cols(d):
-				if DeckLayout.is_cell(d, c, r):
-					draw_rect(Rect2(Vector2(c, r) * CELL - half, Vector2(CELL, CELL)).grow(layer[0]), layer[1])
-
-## 模塊的損壞、血條與名牌（兩種檢視共用）。未通電時名牌為紅字。
+## 模塊的損壞、血條與名牌。未通電時名牌為紅字。
 func _draw_module_status(p: Dictionary) -> void:
 	var mr := _module_rect(p)
 	if _module_hp.has(p.id):
@@ -1019,11 +912,11 @@ func _draw_module_status(p: Dictionary) -> void:
 			draw_colored_polygon(quad, Color(0, 0, 0, 0.55))
 			draw_line(quad[0], quad[2], Color(1, 0.25, 0.25, 0.9), 2.0)
 		elif cur < maxhp:
-			var bar := Rect2(view_point(mr.position, 0.0 if _blueprint_open else ShipView.WALL_H) + Vector2(0, -6), Vector2(mr.size.x, 4))
+			var bar := Rect2(view_point(mr.position, ShipView.WALL_H) + Vector2(0, -6), Vector2(mr.size.x, 4))
 			draw_rect(bar, Color(0, 0, 0, 0.6), true)
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(cur) / float(maxhp), 4)),
 				Color(0.4, 0.9, 0.4), true)
-	_draw_tag(view_point(Vector2(mr.get_center().x, mr.position.y + 2.0), 0.0 if _blueprint_open else ShipView.WALL_H), Localization.t(p.module.name_key), mr.size.x,
+	_draw_tag(view_point(Vector2(mr.get_center().x, mr.position.y + 2.0), ShipView.WALL_H), Localization.t(p.module.name_key), mr.size.x,
 		Color(0.92, 0.96, 1.0) if _is_online(p) else Color("e8555a"))
 
 ## 名牌：固定螢幕字級（鏡頭縮放時保持清晰）；寬度放不下就不畫，避免互相重疊。

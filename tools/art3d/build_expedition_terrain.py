@@ -155,15 +155,15 @@ def build_all_grounds():
     ]
     build_ground_tile("ground_b", "grass", "grass_light", "grass_dark", patches_b, 202)
 
-    # Deep jungle ground: grass_dark main base, subtle grass & mud patches
+    # Deep jungle ground: ONLY grass_dark (main) + grass (subtle rounded patches), NO mud!
     patches_deep = [
         (-1.55, 1.40, 0.58, 0.48, 1),
-        (1.25, 1.55, 0.50, 0.44, 2),
+        (1.25, 1.55, 0.50, 0.44, 1),
         (0.15, -0.15, 0.62, 0.52, 1),
-        (-1.45, -1.25, 0.46, 0.42, 2),
+        (-1.45, -1.25, 0.46, 0.42, 1),
         (1.65, -1.45, 0.54, 0.46, 1),
     ]
-    build_ground_tile("ground_deep", "grass_dark", "grass", "mud", patches_deep, 303)
+    build_ground_tile("ground_deep", "grass_dark", "grass", "grass_dark", patches_deep, 303)
 
 
 # =============================================================================
@@ -280,29 +280,107 @@ def build_tree_b():
     export_glb(os.path.join(TERRAIN_DIR, "tree_b.glb"))
 
 
-def build_tree_root():
-    """Deep-layer giant blocking gnarled tree root arch/mound (1.3-1.5m sq, H <= 1.4m, <=600 tris)."""
-    clear_scene()
-    parts = []
-    # Heavy gnarled central root knot
-    parts.append(add_box("rt_core", (0.96, 0.88, 0.84), (0.0, 0.0, 0.42), "bark", bevel=0.14, rot_euler=(0, 0, math.radians(18))))
-    # High arching root crest (total height ~1.28m <= 1.4m)
-    parts.append(add_box("rt_arch", (1.28, 0.42, 0.44), (0.0, 0.04, 0.94), "bark", bevel=0.09, rot_euler=(math.radians(8), math.radians(-12), math.radians(28))))
-    # 4 thick sprawling ground roots filling 1.44x1.44m footprint solidly
-    for i, (ang_d, l, h) in enumerate([(15, 0.72, 0.46), (105, 0.68, 0.54), (195, 0.74, 0.42), (285, 0.68, 0.50)]):
-        a = math.radians(ang_d)
-        parts.append(add_box(f"rt_arm_{i}", (l, 0.34, h), (math.cos(a) * 0.40, math.sin(a) * 0.40, h * 0.5), "bark", bevel=0.07, rot_euler=(0, math.radians(14), a)))
-    # Dark jungle moss cushions clinging to the roots
-    parts.append(add_icosphere("rt_moss1", 0.24, (-0.36, 0.36, 0.52), "leaf_dark", subdiv=1, scale=(1.1, 1.0, 0.65)))
-    parts.append(add_icosphere("rt_moss2", 0.22, (0.38, -0.34, 0.46), "leaf_dark", subdiv=1, scale=(1.1, 1.0, 0.65)))
+def add_curving_root(bm, pts, radii, mat_idx=0, segs=6):
+    """Build a continuous tapered, arching root tube along 3D spline points `pts` with `radii` (no flat cut ends!)."""
+    rings = []
+    n = len(pts)
+    for i in range(n):
+        p = Vector(pts[i])
+        r = radii[i]
+        if i == 0:
+            t = (Vector(pts[1]) - p).normalized()
+        elif i == n - 1:
+            t = (p - Vector(pts[n - 2])).normalized()
+        else:
+            t = (Vector(pts[i + 1]) - Vector(pts[i - 1])).normalized()
+        up = Vector((0.0, 0.0, 1.0))
+        if abs(t.dot(up)) > 0.92:
+            up = Vector((1.0, 0.0, 0.0))
+        u = t.cross(up).normalized()
+        v = t.cross(u).normalized()
+        ring = []
+        for s in range(segs):
+            a = (s / segs) * 2.0 * math.pi
+            co = p + (u * math.cos(a) + v * math.sin(a)) * r
+            if co.z < 0.0:
+                co.z = 0.0
+            ring.append(bm.verts.new(co))
+        rings.append(ring)
 
-    obj = join_objects(parts, "tree_root")
-    for v in obj.data.vertices:
-        v.co.x *= 0.96
-        v.co.y *= 0.96
+    for i in range(n - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        for s in range(segs):
+            sn = (s + 1) % segs
+            f = bm.faces.new((r0[s], r0[sn], r1[sn], r1[s]))
+            f.material_index = mat_idx
+    # Cap both underground endpoints cleanly
+    f0 = bm.faces.new(list(reversed(rings[0])))
+    f0.material_index = mat_idx
+    f1 = bm.faces.new(rings[-1])
+    f1.material_index = mat_idx
+
+
+def build_tree_root():
+    """Deep-layer giant blocking gnarled tree roots: tapered curving arches diving back into ground (H <= 1.4m, <=600 tris)."""
+    clear_scene()
+    mesh = bpy.data.meshes.new("tree_root")
+    obj = bpy.data.objects.new("tree_root", mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(c3d.get_mat("bark"))       # 0
+    obj.data.materials.append(c3d.get_mat("leaf_dark"))  # 1
+
+    bm = bmesh.new()
+    # Root 1: Main massive arching root emerging thick at (-0.64, -0.52) -> arching up to Z=1.18 -> tapering into ground at (+0.62, +0.48)
+    add_curving_root(bm, [
+        (-0.64, -0.52, 0.0),
+        (-0.42, -0.32, 0.56),
+        (-0.08, -0.04, 1.04),
+        (0.28, 0.22, 0.82),
+        (0.54, 0.42, 0.34),
+        (0.66, 0.54, 0.0),
+    ], [0.24, 0.22, 0.19, 0.15, 0.11, 0.06], mat_idx=0, segs=6)
+
+    # Root 2: Crossing curved root from (-0.58, +0.54) -> arching over to (+0.58, -0.46)
+    add_curving_root(bm, [
+        (-0.58, 0.54, 0.0),
+        (-0.32, 0.34, 0.48),
+        (0.06, 0.08, 0.82),
+        (0.38, -0.18, 0.50),
+        (0.62, -0.48, 0.0),
+    ], [0.22, 0.19, 0.16, 0.12, 0.06], mat_idx=0, segs=6)
+
+    # Root 3: Low sprawling buttress root filling the (-X, +Y) / (-X, -Y) flank
+    add_curving_root(bm, [
+        (-0.20, -0.66, 0.0),
+        (-0.36, -0.22, 0.42),
+        (-0.52, 0.18, 0.36),
+        (-0.66, 0.52, 0.0),
+    ], [0.18, 0.16, 0.13, 0.06], mat_idx=0, segs=5)
+
+    # Root 4: Low sprawling root filling the (+X) flank so 1.44x1.44m base is solidly blocked
+    add_curving_root(bm, [
+        (0.16, 0.66, 0.0),
+        (0.38, 0.24, 0.44),
+        (0.54, -0.14, 0.34),
+        (0.64, -0.56, 0.0),
+    ], [0.18, 0.15, 0.12, 0.06], mat_idx=0, segs=5)
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    set_flat(obj)
+
+    # Add 3 organic moss cushions tucked cleanly into root crooks
+    m1 = add_icosphere("rm1", 0.22, (-0.34, 0.28, 0.40), "leaf_dark", subdiv=1, scale=(1.1, 1.0, 0.65))
+    m2 = add_icosphere("rm2", 0.20, (0.34, -0.28, 0.36), "leaf_dark", subdiv=1, scale=(1.1, 0.95, 0.65))
+    m3 = add_icosphere("rm3", 0.18, (-0.04, 0.02, 0.22), "leaf_dark", subdiv=1, scale=(1.2, 1.1, 0.70))
+    final_obj = join_objects([obj, m1, m2, m3], "tree_root")
+    for v in final_obj.data.vertices:
+        v.co.x *= 0.94
+        v.co.y *= 0.94
         if v.co.z < 0.0:
             v.co.z = 0.0
-    obj.data.update()
+    final_obj.data.update()
     export_glb(os.path.join(TERRAIN_DIR, "tree_root.glb"))
 
 
@@ -381,42 +459,78 @@ def build_shrubs():
 #    All <= 800 tris, flush joining ends!
 # =============================================================================
 def build_cliffs():
-    # --- cliff.glb (3.0 W x 1.5 D x 2.0 H, zero coplanar overlapping faces!) ---
+    """
+    Natural rugged rock cliffs (NOT flat concrete walls!):
+      - Front & back faces staggered 0.2-0.5m with varied angular boulders
+      - Uneven jagged rock ridge top (no uniform square tiles!)
+      - Fixed matching end profiles at X = ±1.5 (and joining edges of cliff_corner) for seamless connection!
+      - Strictly <= 800 tris each.
+    """
+    # --- cliff.glb (3.0 W x 1.5 D x 2.0 H) ---
     clear_scene()
     parts = [
-        add_box("cl_base", (3.00, 1.50, 1.70), (0.0, 0.0, 0.85), "rock", bevel=0.0),
-        add_box("cl_cap", (3.00, 1.44, 0.22), (0.0, 0.0, 1.81), "rock_light", bevel=0.0),
-        # Faceted rock buttresses strictly inside X[-1.5, 1.5] Y[-0.75, 0.75], top cleanly below 1.70
-        add_box("cl_b1", (0.92, 1.46, 1.38), (-0.85, 0.0, 0.69), "rock", bevel=0.08),
-        add_box("cl_b2", (0.98, 1.48, 1.56), (0.12, 0.0, 0.78), "rock", bevel=0.08),
-        add_box("cl_b3", (0.86, 1.46, 1.28), (0.96, 0.0, 0.64), "rock", bevel=0.08),
-        # Raised top rock ledges sitting cleanly ABOVE cl_cap (Z = 1.92..2.00, zero z-fighting!)
-        add_box("cl_t1", (0.84, 1.18, 0.08), (-0.75, 0.04, 1.96), "rock_light", bevel=0.025),
-        add_box("cl_t2", (0.90, 1.14, 0.08), (0.55, -0.04, 1.96), "rock_light", bevel=0.025),
+        # Core spine recessed 0.02m inside ends so zero coplanar faces at X = ±1.50!
+        add_box("cl_spine", (2.96, 0.94, 1.54), (0.0, 0.16, 0.77), "rock", bevel=0.0),
+        # Fixed matching left & right end shoulder rocks so adjacent cliffs join seamlessly
+        add_box("cl_end_l", (0.50, 1.12, 1.72), (-1.25, 0.08, 0.86), "rock", bevel=0.0),
+        add_box("cl_end_r", (0.50, 1.12, 1.72), (1.25, 0.08, 0.86), "rock", bevel=0.0),
+        # Staggered rugged front & top boulder outcrops (offset 0.20-0.48m forward/back, uneven heights up to 2.00m!)
+        add_box("cl_r1", (0.86, 1.18, 1.92), (-0.82, -0.14, 0.96), "rock", bevel=0.14, rot_euler=(0, 0, math.radians(7))),
+        add_box("cl_r1t", (0.64, 0.88, 0.24), (-0.84, -0.10, 1.88), "rock_light", bevel=0.07, rot_euler=(math.radians(4), math.radians(-5), math.radians(10))),
+        add_box("cl_r2", (0.94, 1.12, 1.74), (0.04, 0.22, 0.87), "rock", bevel=0.14, rot_euler=(0, 0, math.radians(-9))),
+        add_box("cl_r2t", (0.72, 0.78, 0.22), (0.06, 0.16, 1.69), "rock_light", bevel=0.06, rot_euler=(math.radians(-4), math.radians(5), math.radians(-6))),
+        add_box("cl_r3", (0.88, 1.24, 1.86), (0.78, -0.12, 0.93), "rock", bevel=0.14, rot_euler=(0, 0, math.radians(11))),
+        add_box("cl_r3t", (0.66, 0.92, 0.24), (0.76, -0.08, 1.84), "rock_light", bevel=0.07, rot_euler=(math.radians(5), math.radians(4), math.radians(8))),
+        # Low front talus rock spur protruding to Y = -0.75 (0.45m stagger!)
+        add_box("cl_spur", (0.72, 0.62, 1.08), (-0.18, -0.44, 0.54), "rock", bevel=0.12, rot_euler=(0, 0, math.radians(-14))),
+        add_box("cl_spur_t", (0.50, 0.44, 0.18), (-0.18, -0.42, 1.06), "rock_light", bevel=0.05, rot_euler=(0, 0, math.radians(-14))),
     ]
-    join_objects(parts, "cliff")
+    obj = join_objects(parts, "cliff")
+    for v in obj.data.vertices:
+        v.co.x = max(-1.50, min(1.50, v.co.x))
+        v.co.y = max(-0.75, min(0.75, v.co.y))
+        v.co.z = max(0.0, min(2.00, v.co.z))
+    obj.data.update()
     export_glb(os.path.join(TERRAIN_DIR, "cliff.glb"))
 
-    # --- cliff_low.glb (3.0 W x 1.5 D x 0.6 H) ---
+    # --- cliff_low.glb (3.0 W x 1.5 D x 0.6 H, rugged low natural boulder ridge!) ---
     clear_scene()
     parts = [
-        add_box("cll_base", (3.00, 1.50, 0.42), (0.0, 0.0, 0.21), "rock", bevel=0.0),
-        add_box("cll_cap", (3.00, 1.44, 0.14), (0.0, 0.0, 0.49), "rock_light", bevel=0.0),
-        add_box("cll_t1", (0.96, 1.16, 0.04), (-0.75, 0.02, 0.58), "rock_light", bevel=0.015),
-        add_box("cll_t2", (1.02, 1.12, 0.04), (0.45, -0.02, 0.58), "rock_light", bevel=0.015),
+        add_box("cll_spine", (3.00, 0.88, 0.34), (0.0, 0.04, 0.17), "rock", bevel=0.0),
+        add_tapered_prism("cll_b1", 0.72, 0.44, 0.56, 6, (-1.04, -0.14, 0.28), "rock", rot_euler=(0, 0, math.radians(12))),
+        add_tapered_prism("cll_b1t", 0.46, 0.26, 0.14, 6, (-1.02, -0.12, 0.53), "rock_light", rot_euler=(0, 0, math.radians(18))),
+        add_tapered_prism("cll_b2", 0.76, 0.48, 0.48, 6, (-0.18, 0.18, 0.24), "rock", rot_euler=(0, 0, math.radians(-15))),
+        add_tapered_prism("cll_b2t", 0.48, 0.28, 0.12, 6, (-0.16, 0.16, 0.46), "rock_light", rot_euler=(0, 0, math.radians(-10))),
+        add_tapered_prism("cll_b3", 0.78, 0.46, 0.58, 6, (0.68, -0.18, 0.29), "rock", rot_euler=(0, 0, math.radians(22))),
+        add_tapered_prism("cll_b3t", 0.46, 0.24, 0.14, 6, (0.70, -0.16, 0.53), "rock_light", rot_euler=(0, 0, math.radians(28))),
+        add_tapered_prism("cll_b4", 0.58, 0.36, 0.44, 5, (1.18, 0.16, 0.22), "rock", rot_euler=(0, 0, math.radians(-8))),
     ]
-    join_objects(parts, "cliff_low")
+    obj = join_objects(parts, "cliff_low")
+    for v in obj.data.vertices:
+        v.co.x = max(-1.50, min(1.50, v.co.x))
+        v.co.y = max(-0.75, min(0.75, v.co.y))
+        v.co.z = max(0.0, min(0.60, v.co.z))
+    obj.data.update()
     export_glb(os.path.join(TERRAIN_DIR, "cliff_low.glb"))
 
-    # --- cliff_corner.glb (1.5 W x 1.5 D x 2.0 H, zero coplanar overlapping faces!) ---
+    # --- cliff_corner.glb (1.5 W x 1.5 D x 2.0 H, rugged rocky corner peak!) ---
     clear_scene()
     parts = [
-        add_box("clc_base", (1.50, 1.50, 1.70), (0.0, 0.0, 0.85), "rock", bevel=0.0),
-        add_box("clc_cap", (1.44, 1.44, 0.22), (0.0, 0.0, 1.81), "rock_light", bevel=0.0),
-        add_box("clc_b1", (1.26, 1.26, 1.48), (0.0, 0.0, 0.74), "rock", bevel=0.10),
-        add_box("clc_t1", (1.08, 1.08, 0.08), (0.0, 0.0, 1.96), "rock_light", bevel=0.025),
+        # Solid core matching cliff.glb end profile (1.12m wide, 1.72m tall) on both joining edges, zero coplanar overlap
+        add_box("clc_core_x", (1.50, 1.12, 1.72), (0.0, 0.08, 0.86), "rock", bevel=0.0),
+        add_box("clc_core_y", (1.10, 1.50, 1.70), (-0.08, 0.0, 0.85), "rock", bevel=0.0),
+        # Rugged staggered corner boulder peak (uneven top reaching 2.00m)
+        add_box("clc_peak", (1.18, 1.16, 1.94), (-0.06, 0.06, 0.97), "rock", bevel=0.16, rot_euler=(0, 0, math.radians(15))),
+        add_box("clc_cap", (0.86, 0.84, 0.22), (-0.04, 0.04, 1.89), "rock_light", bevel=0.07, rot_euler=(math.radians(4), math.radians(-4), math.radians(18))),
+        add_box("clc_spur", (0.74, 0.72, 1.24), (0.34, -0.34, 0.62), "rock", bevel=0.12, rot_euler=(0, 0, math.radians(-12))),
+        add_box("clc_spurt", (0.50, 0.48, 0.18), (0.34, -0.34, 1.22), "rock_light", bevel=0.05, rot_euler=(0, 0, math.radians(-12))),
     ]
-    join_objects(parts, "cliff_corner")
+    obj = join_objects(parts, "cliff_corner")
+    for v in obj.data.vertices:
+        v.co.x = max(-0.75, min(0.75, v.co.x))
+        v.co.y = max(-0.75, min(0.75, v.co.y))
+        v.co.z = max(0.0, min(2.00, v.co.z))
+    obj.data.update()
     export_glb(os.path.join(TERRAIN_DIR, "cliff_corner.glb"))
 
 

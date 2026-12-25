@@ -195,7 +195,7 @@ def render_heroine_actions():
                 bpy.context.view_layer.update()
 
                 # Bake pose into mesh copy so each of the 5 instances freezes at its own frame!
-                mesh_obj = next((o for o in added if o.type == 'MESH'), None)
+                mesh_obj = next((o for o in added if o.type == 'MESH' and o.parent == arm), None)
                 if mesh_obj:
                     deps = bpy.context.evaluated_depsgraph_get()
                     eval_obj = mesh_obj.evaluated_get(deps)
@@ -204,14 +204,14 @@ def render_heroine_actions():
                     bpy.context.collection.objects.link(baked_obj)
                     baked_obj.matrix_world = mesh_obj.matrix_world.copy()
 
-                # Attach weapon at evaluated `hand_r` world matrix!
+                # Attach weapon at evaluated `hand_r` world matrix (exact glTF identity -> Godot BoneAttachment3D)!
                 if wpn_path and "hand_r" in arm.pose.bones:
                     pb = arm.pose.bones["hand_r"]
                     hand_world = arm.matrix_world @ pb.matrix
                     w_roots = import_glb_at(wpn_path, (0, 0, 0), 0.0)
                     for wr in w_roots:
-                        # Bone local +Y points along hand_r tail (-Y Blender = +Z glTF); weapon front is -Y Blender
-                        wr.matrix_world = hand_world @ Euler((0.0, 0.0, math.radians(180.0)), 'XYZ').to_matrix().to_4x4()
+                        # Convert imported glTF mesh Blender axes (X, Z, -Y) to bone axes (X, Y, Z) via Rx(-90°)
+                        wr.matrix_world = hand_world @ Euler((math.radians(-90.0), 0.0, 0.0), 'XYZ').to_matrix().to_4x4()
 
                 # Remove animated original so it doesn't shift when scene frame changes for next instance!
                 for o in added:

@@ -109,20 +109,22 @@ def build_evac_pod():
 
 
 def build_evac_beacon():
-    """Evac Beacon: height 1.6m cylindrical/octagonal pillar with glow_green top emitter."""
+    """Evac Beacon: height 1.6m pillar with EXPOSED glow_green crystal on very top + glow_green ring at base!"""
     clear_scene()
     parts = [
-        add_prism("bc_base", 0.46, 0.18, 8, (0.0, 0.0, 0.09), "dark", bevel=0.03),
-        add_prism("bc_ring", 0.38, 0.12, 8, (0.0, 0.0, 0.22), "brass", bevel=0.02),
-        add_tapered_prism("bc_col", 0.28, 0.22, 0.90, 8, (0.0, 0.0, 0.72), "cream"),
-        add_prism("bc_collar", 0.30, 0.10, 8, (0.0, 0.0, 1.18), "hull", bevel=0.02),
-        # Glowing green emitter core at top (total height = 1.60m!)
-        add_prism("bc_glow", 0.22, 0.28, 8, (0.0, 0.0, 1.36), "glow_green", bevel=0.02),
-        add_prism("bc_cap", 0.28, 0.10, 8, (0.0, 0.0, 1.55), "dark", bevel=0.02),
+        # Base with bright glow_green perimeter ring visible from 55° top-down!
+        add_prism("bc_base", 0.50, 0.12, 8, (0.0, 0.0, 0.06), "dark", bevel=0.02),
+        add_prism("bc_base_glow", 0.46, 0.05, 8, (0.0, 0.0, 0.135), "glow_green", bevel=0.0),
+        add_prism("bc_ring", 0.36, 0.12, 8, (0.0, 0.0, 0.20), "brass", bevel=0.02),
+        add_tapered_prism("bc_col", 0.28, 0.22, 0.88, 8, (0.0, 0.0, 0.70), "cream"),
+        add_prism("bc_collar", 0.30, 0.10, 8, (0.0, 0.0, 1.16), "hull", bevel=0.02),
+        # Exposed bright glow_green emitter dome & spire at VERY TOP (NO dark cap covering it! Z up to 1.60m)
+        add_prism("bc_glow_body", 0.25, 0.28, 8, (0.0, 0.0, 1.35), "glow_green", bevel=0.03),
+        add_tapered_prism("bc_glow_top", 0.22, 0.09, 0.12, 8, (0.0, 0.0, 1.54), "glow_green"),
     ]
     for i in range(4):
         a = math.radians(i * 90 + 45)
-        parts.append(add_box(f"bc_fin_{i}", (0.12, 0.06, 0.68), (math.cos(a) * 0.26, math.sin(a) * 0.26, 0.70), "orange", bevel=0.015, rot_euler=(0, 0, a)))
+        parts.append(add_box(f"bc_fin_{i}", (0.12, 0.06, 0.68), (math.cos(a) * 0.26, math.sin(a) * 0.26, 0.68), "orange", bevel=0.015, rot_euler=(0, 0, a)))
     join_objects(parts, "evac_beacon")
     export_glb(os.path.join(PROPS_DIR, "evac_beacon.glb"))
 
@@ -288,15 +290,20 @@ def build_cre_ambusher():
 
     body_meshes = []
 
-    # Wide squat body + broad layered rock/leaf camouflage carapace dome! (W ~0.86m, L ~1.18m)
+    # Wide squat body + irregular mossy-rock boulder carapace (6-7 varied rock chunks + moss, NOT a boxy car!)
     bp = [
-        add_box("amb_under", (0.72, 0.84, 0.24), (0.0, 0.04, 0.26), "beast", bevel=0.05),
-        # Broad heavy armored shell dome (instantly distinct turtle/beetle silhouette even in monochrome!)
-        add_box("amb_shell1", (0.84, 0.92, 0.22), (0.0, 0.06, 0.44), "rock", bevel=0.08),
-        add_box("amb_shell2", (0.64, 0.70, 0.16), (0.0, 0.08, 0.58), "leaf_dark", bevel=0.06),
-        # Overlapping angular carapace plates on top
-        add_box("amb_pl1", (0.48, 0.30, 0.09), (0.0, -0.10, 0.66), "rock_light", bevel=0.03),
-        add_box("amb_pl2", (0.44, 0.28, 0.08), (0.0, 0.22, 0.64), "beast_dark", bevel=0.03),
+        add_box("amb_under", (0.68, 0.80, 0.22), (0.0, 0.04, 0.24), "beast", bevel=0.05),
+        # 6 irregular angled rock chunks forming an organic mossy boulder mound on its back!
+        add_box("amb_rk1", (0.48, 0.50, 0.34), (-0.06, 0.04, 0.48), "rock", bevel=0.09, rot_euler=(math.radians(8), math.radians(-10), math.radians(16))),
+        add_box("amb_rk2", (0.40, 0.42, 0.28), (0.18, -0.10, 0.42), "rock_light", bevel=0.08, rot_euler=(math.radians(-6), math.radians(12), math.radians(-22))),
+        add_box("amb_rk3", (0.42, 0.40, 0.26), (-0.18, 0.16, 0.40), "rock", bevel=0.08, rot_euler=(math.radians(10), math.radians(-8), math.radians(28))),
+        add_box("amb_rk4", (0.38, 0.38, 0.24), (0.14, 0.26, 0.38), "rock", bevel=0.07, rot_euler=(math.radians(-10), math.radians(8), math.radians(14))),
+        add_box("amb_rk5", (0.34, 0.34, 0.22), (-0.20, -0.16, 0.37), "rock_light", bevel=0.07, rot_euler=(math.radians(6), math.radians(-12), math.radians(-18))),
+        add_box("amb_rk6", (0.30, 0.30, 0.18), (0.04, 0.10, 0.62), "rock_light", bevel=0.06, rot_euler=(math.radians(-8), math.radians(6), math.radians(35))),
+        # Organic moss tufts clinging between the shell rocks
+        add_icosphere("amb_ms1", 0.15, (-0.16, -0.02, 0.54), "leaf_dark", subdiv=1, scale=(1.1, 0.9, 0.65)),
+        add_icosphere("amb_ms2", 0.14, (0.18, 0.12, 0.50), "plant", subdiv=1, scale=(1.0, 1.1, 0.60)),
+        add_icosphere("amb_ms3", 0.12, (-0.02, 0.32, 0.44), "leaf_dark", subdiv=1, scale=(1.1, 0.9, 0.65)),
     ]
     body_meshes.append(assign_vg(join_objects(bp, "Amb_Body"), "Body"))
 
@@ -583,8 +590,11 @@ def update_chr_heroine():
     b_head = make_bone("Head", (0, 0, 0.66), (0, 0, 1.08), b_torso)
     b_arm_l = make_bone("Arm_L", (-0.21, 0, 0.60), (-0.21, 0, 0.36), b_torso)
     b_arm_r = make_bone("Arm_R", (0.21, 0, 0.60), (0.21, 0, 0.36), b_torso)
-    # Right-hand weapon attachment socket `hand_r` (child of Arm_R, located at right hand!)
+    # Right-hand weapon attachment socket `hand_r` (child of Arm_R):
+    # Rotate 180° around its own Y axis vs previous (roll=pi) so when Arm_R raises forward in `shoot`,
+    # hand_r +Z points strictly FORWARD (+Z glTF / -Y Blender) and +Y points strictly UP (+Y glTF / +Z Blender)!
     b_hand_r = make_bone("hand_r", (0.215, -0.02, 0.36), (0.215, -0.14, 0.36), b_arm_r)
+    b_hand_r.roll = math.pi
     b_leg_l = make_bone("Leg_L", (-0.085, 0, 0.34), (-0.085, 0, 0.0), b_root)
     b_leg_r = make_bone("Leg_R", (0.085, 0, 0.34), (0.085, 0, 0.0), b_root)
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -738,24 +748,25 @@ def update_chr_heroine():
     reset_pose(); key_all(11)
     push("melee", a)
 
-    # 5. `shoot` (one-shot, 0.38s = 9f, right-arm blaster aim + recoil!)
+    # 5. `shoot` (one-shot, 0.38s = 9f, right-arm blaster aim + crisp recoil!)
+    # Keeps hand_r glTF +Z strictly forward (within 10° of +Z) and +Y up (within 10° of +Y) across the whole shot.
     a = bpy.data.actions.new("shoot")
     arm_obj.animation_data.action = a
     reset_pose()
-    arm_obj.pose.bones["Torso"].rotation_euler = (math.radians(4), math.radians(-12), 0)
-    arm_obj.pose.bones["Arm_R"].rotation_euler = (math.radians(-88), 0, 0)
+    arm_obj.pose.bones["Torso"].rotation_euler = (math.radians(2), math.radians(-4), 0)
+    arm_obj.pose.bones["Arm_R"].rotation_euler = (math.radians(-90), math.radians(-4), 0)
     arm_obj.pose.bones["Arm_L"].rotation_euler = (math.radians(-28), 0, math.radians(12))
     key_all(1)
     # Recoil kickback!
     reset_pose()
-    arm_obj.pose.bones["Torso"].rotation_euler = (math.radians(-6), math.radians(-16), 0)
-    arm_obj.pose.bones["Arm_R"].rotation_euler = (math.radians(-106), 0, 0)
+    arm_obj.pose.bones["Torso"].rotation_euler = (math.radians(-3), math.radians(-6), 0)
+    arm_obj.pose.bones["Arm_R"].rotation_euler = (math.radians(-96), math.radians(-6), 0)
     arm_obj.pose.bones["Arm_L"].rotation_euler = (math.radians(-20), 0, math.radians(15))
     key_all(4)
     # Return to aim
     reset_pose()
-    arm_obj.pose.bones["Torso"].rotation_euler = (math.radians(4), math.radians(-12), 0)
-    arm_obj.pose.bones["Arm_R"].rotation_euler = (math.radians(-88), 0, 0)
+    arm_obj.pose.bones["Torso"].rotation_euler = (math.radians(2), math.radians(-4), 0)
+    arm_obj.pose.bones["Arm_R"].rotation_euler = (math.radians(-90), math.radians(-4), 0)
     key_all(10)
     push("shoot", a)
 

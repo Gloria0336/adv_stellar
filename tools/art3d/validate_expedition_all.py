@@ -204,6 +204,8 @@ def main():
         if kind == "ground":
             if abs(w - 6.0) > 0.01 or abs(d - 6.0) > 0.01 or abs(max(ys)) > 0.005:
                 errors.append(f"{rel}: ground bounds invalid")
+            if rel.endswith("ground_deep.glb") and "mud" in mat_names:
+                errors.append(f"{rel}: ground_deep must NOT contain 'mud' material!")
         elif kind == "tree":
             if "trunk" not in mesh_pts_by_node or "canopy" not in mesh_pts_by_node:
                 errors.append(f"{rel}: missing trunk/canopy split")
@@ -237,6 +239,18 @@ def main():
         elif kind == "evac_beacon":
             if abs(max(ys) - 1.6) > 0.05:
                 errors.append(f"{rel}: evac_beacon height {max(ys):.2f} != 1.6")
+            # Top-most vertices must be glow_green (no dark cap covering top glow!)
+            top_glow = False
+            for nd in gltf.get("nodes", []):
+                if "mesh" not in nd:
+                    continue
+                for prim in gltf["meshes"][nd["mesh"]].get("primitives", []):
+                    mn = mats[prim["material"]].get("name", "") if "material" in prim else ""
+                    pts = read_vec3(gltf, bin_data, prim["attributes"]["POSITION"])
+                    if mn == "glow_green" and max(p[1] for p in pts) >= max(ys) - 0.02:
+                        top_glow = True
+            if not top_glow:
+                errors.append(f"{rel}: top-most vertices are NOT glow_green!")
         elif kind == "awakening":
             if abs(max(ys) - 1.4) > 0.05:
                 errors.append(f"{rel}: awakening height {max(ys):.2f} != 1.4")

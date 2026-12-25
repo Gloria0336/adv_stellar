@@ -312,7 +312,7 @@ func _spawn_player_and_camera() -> void:
 	_player.collision_resolver = _player_collision
 	_player.body_radius = CrewMember.BODY_RADIUS
 	_player.facing = Vector2.DOWN
-	_player.figure = Figure3D.create(_view, "chr_heroine")
+	_player.figure = Figure3D.create(_view, Figure3D.HEROINE)
 	_player.speed_scale = WALK_SPEED_SCALE
 	add_child(_player)
 	_cam = CameraRig.new()      # 跟隨玩家 + 邊緣捲動
@@ -479,7 +479,7 @@ func _spawn_crew() -> void:
 		crew.position = _cell_center(entry[1])
 		add_child(crew)
 		_setup_crew_deck(crew, CREW_DECK)
-		crew.figure = Figure3D.create(_view, "chr_crew", crew.data.portrait_color)
+		crew.figure = Figure3D.create(_view, Figure3D.CREW, crew.data.portrait_color)
 		_crew.append(crew)
 	_update_crew_visibility()
 

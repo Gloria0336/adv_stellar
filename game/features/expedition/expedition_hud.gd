@@ -25,6 +25,10 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var vp := get_viewport_rect().size   # 用視窗實際大小（CanvasLayer 下 Control 的 size 可能為 0）
 
+	# 3D 地面比較亮：上下各墊一條深色底，文字才讀得到
+	draw_rect(Rect2(0, 0, vp.x, 76), Color(0.02, 0.03, 0.04, 0.55), true)
+	draw_rect(Rect2(0, vp.y - 112, vp.x, 112), Color(0.02, 0.03, 0.04, 0.55), true)
+
 	# 標題 ＋ 層次
 	if exp._planet:
 		draw_string(font, Vector2(24, 26), "%s — %s" % [
@@ -94,15 +98,15 @@ func _draw() -> void:
 
 	# 撤離點 / 下行點 動作提示
 	if exp._on_pad() and exp._state == 0:
-		draw_string(font, Vector2(0, vp.y - 120), "[E] %s    [F] %s" % [
+		draw_string(font, Vector2(0, vp.y - 124), "[E] %s    [F] %s" % [
 			Localization.t("ui.exp.load"), Localization.t("ui.exp.extract")],
 			HORIZONTAL_ALIGNMENT_CENTER, vp.x, 18, Color(0.5, 1.0, 0.6))
 	elif exp._near_descent() and exp._state == 0:
-		draw_string(font, Vector2(0, vp.y - 120), "[G] %s" % Localization.t("ui.exp.descend"),
+		draw_string(font, Vector2(0, vp.y - 124), "[G] %s" % Localization.t("ui.exp.descend"),
 			HORIZONTAL_ALIGNMENT_CENTER, vp.x, 18, Color(0.85, 0.7, 1.0))
 
 	# 操作提示（置頂・避免與底部狀態列重疊）
-	draw_string(font, Vector2(24, 54), Localization.t("ui.exp.hint"),
+	draw_string(font, Vector2(24, 68), Localization.t("ui.exp.hint"),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.6, 0.65, 0.72))
 
 	# 異能輪盤（按住 Tab・滾輪切選）
@@ -130,5 +134,5 @@ func _draw() -> void:
 
 	# 結算橫幅
 	if exp._banner_on:
-		draw_string(font, Vector2(0, vp.y * 0.5), exp._banner_text,
+		draw_string(font, Vector2(0, vp.y * 0.3), exp._banner_text,
 			HORIZONTAL_ALIGNMENT_CENTER, vp.x, 40, exp._banner_col)

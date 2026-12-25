@@ -56,7 +56,12 @@ var facing := Vector2.RIGHT      # 移動朝向（畫朝向指示用）
 var _prev_pos := Vector2.ZERO
 
 # 佔位外觀：身體色塊 ＋ 頭頂情緒 emoji ＋ 台詞氣泡。
-const BODY_RADIUS := 16.0
+const BODY_RADIUS := 6.0          # 圖未交付時的佔位外觀（須小於艙門寬）
+var figure: Figure3D              # 3D 角色（由 base 建立）；null＝佔位外觀
+var flat := true:                 # 畫佔位外觀（藍圖模式）；3D 畫面時關閉
+	set(v):
+		flat = v
+		queue_redraw()
 const SPEECH_HOLD := 3.0
 var _emoji_lbl: Label
 var _name_lbl: Label
@@ -89,6 +94,7 @@ func setup_nav(p_nav: NavigationCore, p_grid: GridModel, origin: Vector2, p_cell
 
 func _process(delta: float) -> void:
 	tick(delta)
+	_layout_labels()
 
 ## 主迴圈。
 func tick(delta: float) -> void:
@@ -115,6 +121,9 @@ func tick(delta: float) -> void:
 			_transit_deck = -1   # 沒走到電梯（無路）→ 放棄跨層，下 tick 重評
 	var moved := position - _prev_pos
 	_prev_pos = position
+	if figure:
+		figure.visible = visible
+		figure.sync(position, facing, moved.length() > 0.01, delta)
 	if moved.length() > 0.01:
 		var f := moved.normalized()
 		if f.distance_to(facing) > 0.05:
@@ -324,32 +333,37 @@ func _taste_morale(activity: StringName, delta: float) -> void:
 func _setup_visual() -> void:
 	_name_lbl = Label.new()
 	_name_lbl.text = tr(data.name_key)
-	_name_lbl.position = Vector2(-BODY_RADIUS - 6, BODY_RADIUS + 2)
 	_name_lbl.add_theme_font_size_override("font_size", 12)
 	add_child(_name_lbl)
 	_emoji_lbl = Label.new()
-	_emoji_lbl.position = Vector2(-12, -BODY_RADIUS - 32)
 	_emoji_lbl.add_theme_font_size_override("font_size", 22)
 	_emoji_lbl.text = CrewMood.emoji(mood)
 	add_child(_emoji_lbl)
 	_speech_lbl = Label.new()
-	_speech_lbl.position = Vector2(BODY_RADIUS + 2, -BODY_RADIUS - 30)
 	_speech_lbl.add_theme_font_size_override("font_size", 13)
 	_speech_lbl.modulate = Color(1, 1, 0.8)
 	_speech_lbl.visible = false
 	add_child(_speech_lbl)
+	_layout_labels()
 	queue_redraw()
 
+## 文字維持固定螢幕大小（不隨鏡頭縮放變糊或變大）。
+func _layout_labels() -> void:
+	var k := 1.0 / get_canvas_transform().get_scale().x
+	for l: Label in [_name_lbl, _emoji_lbl, _speech_lbl]:
+		l.scale = Vector2(k, k)
+	var head := Vector2(0, -BODY_RADIUS)
+	var feet := Vector2(0, BODY_RADIUS)
+	if not flat and world != null:      # 3D 畫面：依鏡頭投影對到頭頂與腳下
+		head = world.view_point(position, Figure3D.HEIGHT + 0.1) - position
+		feet = world.view_point(position + Vector2(0, BODY_RADIUS)) - position
+	_name_lbl.position = feet + Vector2(-_name_lbl.size.x * 0.5 * k, 1.0)
+	_emoji_lbl.position = head + Vector2(-_emoji_lbl.size.x * 0.5 * k, -_emoji_lbl.size.y * k)
+	_speech_lbl.position = head + Vector2(BODY_RADIUS + 2.0, -_speech_lbl.size.y * k)
+
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, BODY_RADIUS, data.portrait_color)
-	draw_arc(Vector2.ZERO, BODY_RADIUS, 0.0, TAU, 24, Color(0, 0, 0, 0.6), 2.0)
-	# 朝向指示：身體邊緣朝移動方向的小三角。
-	var tip := facing * (BODY_RADIUS + 7.0)
-	var base := facing * (BODY_RADIUS - 2.0)
-	var perp := facing.orthogonal() * 5.0
-	draw_colored_polygon(
-		PackedVector2Array([tip, base + perp, base - perp]),
-		Color(0.1, 0.1, 0.12, 0.95))
+	if flat or figure == null:
+		TopDownFigure.draw(self, BODY_RADIUS, data.portrait_color, facing)
 
 # --- 威脅事件 → 恐懼（勇敢者減免）---
 

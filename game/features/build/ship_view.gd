@@ -1,5 +1,5 @@
 class_name ShipView
-extends Node3D
+extends SceneView3D
 ## 母船 3D 畫面（規格：docs/art3d/MOTHERSHIP_3D_SPEC.md）。只負責呈現：遊戲邏輯仍用 2D 座標，
 ## 這裡把它換算成公尺（1 格＝3 公尺；2D 的 x,y → 3D 的 x,z）。模型照檔名放進 assets/ship3d/
 ## 就會出現；還沒交付的模塊先顯示色塊。
@@ -11,62 +11,26 @@ const AISLE := Vector2(1.0, 2.0) # 每格的走道與門口範圍
 const ZONE_EDGE := 0.25          # 設備區離格線的距離
 const WALL_H := 1.1
 const PITCH := 65.0              # 鏡頭往下俯的角度（90＝正上方）
-const FOV := 34.0
 const SKY := Color(0.025, 0.035, 0.065)
 const STARS_BG := preload("res://assets/ship/backdrop/bg_space.png")
 const STARS_DIST := 150.0
 const STARS_SIZE := Vector2(320, 180)   # 夠大，超寬螢幕也填得滿
-const SHADOW_DIST := 45.0
 const LOWER_DECKS := 3           # 往下最多顯示幾層船體
 const STARS_REPEAT := Vector2(2, 2)
 const STARS_DRIFT := 0.0006      # 鏡頭移動時星空位移的比例
 const LOWER_STEP := 2.6          # 每層的高低差
-const GLOW_COLORS := {
-	"glow_warm": Color("ffd79a"), "glow_orange": Color("ff9a3c"), "glow_cyan": Color("6fe0ea"),
-	"glow_green": Color("8fd0a0"), "glow_red": Color("e8554a"), "glow_purple": Color("9a62d6"),
-}
-
 const GHOST_OK := Color("7fe8ff")
 const GHOST_BAD := Color("ff4d42")
 
 var pitch := PITCH
-var _unit: float                 # 每 2D 單位的公尺數
-var _origin: Vector2             # 甲板左上角的 2D 座標
-var _cam := Camera3D.new()
-var _sun := DirectionalLight3D.new()
 var _stars := StandardMaterial3D.new()
-var _deck_root := Node3D.new()
 var _build_area := MultiMeshInstance3D.new()   # 藍圖模式：還能蓋的格子
 var _ghost := Node3D.new()       # 藍圖模式：選中模塊的半透明預覽
 var _ghost_key: Array = []       # 目前預覽的 [模塊, 可否放置]
-var _batch: Dictionary = {}      # 模型路徑 -> Array[Transform3D]，同模型合併繪製
-
-static var _scenes: Dictionary = {}
-static var _mats: Dictionary = {}
 
 func setup(cell_size: float, origin: Vector2) -> void:
-	_unit = CELL_M / cell_size
-	_origin = origin
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = SKY
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b9b4c4")
-	env.ambient_light_energy = 0.5
-	_cam.environment = env
-	_cam.fov = FOV
-	_cam.near = 2.0      # 拉遠近平面，避免貼近的面互相閃爍
-	_cam.far = 200.0
-	add_child(_cam)
-	_cam.make_current()
+	setup_scene(DIR, CELL_M / cell_size, origin, SKY)
 	_add_stars()
-	_sun.rotation_degrees = Vector3(-62, -35, 0)
-	_sun.light_color = Color("fff0d8")
-	_sun.light_energy = 0.55
-	_sun.shadow_enabled = true
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	add_child(_sun)
-	add_child(_deck_root)
 	var tile := PlaneMesh.new()
 	tile.size = Vector2.ONE * (CELL_M - 0.5)
 	tile.material = _clear_mat(Color(GHOST_OK, 0.2))
@@ -92,40 +56,18 @@ func _add_stars() -> void:
 	mi.position.z = -STARS_DIST
 	_cam.add_child(mi)
 
-# --- 座標換算 ---
-
-func to_3d(p: Vector2, height := 0.0) -> Vector3:
-	var m := (p - _origin) * _unit
-	return Vector3(m.x, height, m.y)
-
-## 2D 座標（可帶高度）在螢幕上的位置。
-func to_screen(p: Vector2, height := 0.0) -> Vector2:
-	return _cam.unproject_position(to_3d(p, height))
-
-## 螢幕位置對應的地面 2D 座標。
-func to_ground(screen: Vector2) -> Vector2:
-	var from := _cam.project_ray_origin(screen)
-	var dir := _cam.project_ray_normal(screen)
-	if dir.y > -0.01:
-		return Vector2.INF
-	var hit := from - dir * (from.y / dir.y)
-	return _origin + Vector2(hit.x, hit.z) / _unit
-
 ## 對準地面上的一點；view_h＝畫面中央處涵蓋的 2D 高度。
 func look_at_ground(center: Vector2, view_h: float) -> void:
-	_cam.rotation_degrees = Vector3(-pitch, 0, 0)
+	aim_camera(center, view_h, pitch)
 	_stars.uv1_scale = Vector3(STARS_REPEAT.x, STARS_REPEAT.y, 1)
 	_stars.uv1_offset = Vector3(center.x, center.y, 0) * STARS_DRIFT
-	_sun.directional_shadow_max_distance = maxf(SHADOW_DIST, view_h * _unit * 2.4)   # 拉遠時影子不消失
-	_cam.position = to_3d(center) + _cam.basis.z * (view_h * _unit * 0.5 / tan(deg_to_rad(FOV * 0.5)))
 
 # --- 甲板 ---
 
 ## 重建一層甲板。online(placement)->bool 決定模塊燈光；console＝控制台所在格（無則 (-1,-1)）。
 func rebuild(d: int, grid: GridModel, same_room: Callable, online: Callable, console: Vector2i) -> void:
-	for n in _deck_root.get_children():
+	for n in _root.get_children():
 		n.queue_free()
-	_batch.clear()
 	for r in DeckLayout.deck_rows(d):
 		for c in DeckLayout.deck_cols(d):
 			var mid := Vector3(c + 0.5, 0, r + 0.5) * CELL_M
@@ -138,8 +80,7 @@ func rebuild(d: int, grid: GridModel, same_room: Callable, online: Callable, con
 	_queue_walls(d, same_room)
 	_queue_hull(d)
 	_mark_build_area(d, grid)
-	for path: String in _batch:
-		_flush(path, _batch[path])
+	_flush_all()
 	_add_lower_decks(d)
 	for p in grid.placements:
 		_add_module(p, online.call(p))
@@ -148,13 +89,8 @@ func rebuild(d: int, grid: GridModel, same_room: Callable, online: Callable, con
 		if n:
 			n.position = Vector3(console.x * CELL_M + 0.625, 0, console.y * CELL_M + 0.625)
 			_light(n, true)
-			_deck_root.add_child(n)
+			_root.add_child(n)
 			_add_pool(n.position + Vector3(0, 0, 0.5), Vector2(2.4, 2.4), GLOW_COLORS["glow_cyan"], 0.22)
-
-func _queue(path: String, at: Vector3, yaw := 0.0) -> void:
-	if not _batch.has(path):
-		_batch[path] = []
-	_batch[path].append(Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), at))
 
 ## 每條格線一面牆：同房間不畫、兩側都可走開門、其餘實牆；有牆的格線交點放牆柱。
 func _queue_walls(d: int, same_room: Callable) -> void:
@@ -199,27 +135,6 @@ func _queue_hull(d: int) -> void:
 			elif count == 3:      # 空的那一角決定方向
 				_queue("shell/hull_in", at, 0.0 if not nw else (-90.0 if not ne else (90.0 if not sw else 180.0)))
 
-func _flush(path: String, xforms: Array) -> void:
-	var src := _model(path)
-	if src == null:
-		return
-	_light(src, true)
-	for mi: MeshInstance3D in _meshes(src):
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mi.mesh.duplicate()
-		for s in mm.mesh.get_surface_count():
-			var mat: Material = mi.get_surface_override_material(s)
-			if mat:
-				mm.mesh.surface_set_material(s, mat)
-		mm.instance_count = xforms.size()
-		for i in xforms.size():
-			mm.set_instance_transform(i, xforms[i] * mi.transform)
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		_deck_root.add_child(node)
-	src.free()
-
 ## 下方各層的船體輪廓：越深越暗，靠透視自然縮小。
 func _add_lower_decks(d: int) -> void:
 	var center := Vector3(DeckLayout.deck_cols(d), 0, DeckLayout.deck_rows(d)) * CELL_M * 0.5
@@ -243,7 +158,7 @@ func _add_lower_decks(d: int) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_deck_root.add_child(node)
+		_root.add_child(node)
 
 # --- 模塊 ---
 
@@ -259,7 +174,7 @@ func _add_module(p: Dictionary, online: bool) -> void:
 		n = _stand_in(m, size, online)
 		glow = m.color
 	n.transform = spot
-	_deck_root.add_child(n)
+	_root.add_child(n)
 	if online:
 		var foot := Vector2(size.y, size.x) if p.rot % 2 == 1 else size
 		_add_pool(spot.origin, foot * 1.05, glow, 0.2)
@@ -270,17 +185,6 @@ func _module_spot(m: ModuleData, origin: Vector2i, rot: int) -> Transform3D:
 	var foot := Vector2(m.h, m.w) if turned else Vector2(m.w, m.h)
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(90.0) if turned else 0.0),
 		Vector3(origin.x + foot.x * 0.5, 0, origin.y + foot.y * 0.5) * CELL_M)
-
-## 發光材質：通電時顯示原色，斷電時變暗。回傳這個模型的主要燈色。
-func _light(n: Node3D, on: bool) -> Color:
-	var glow: Color = GLOW_COLORS["glow_warm"]
-	for mi: MeshInstance3D in _meshes(n):
-		for s in mi.mesh.get_surface_count():
-			var mat := mi.mesh.surface_get_material(s)
-			if mat and GLOW_COLORS.has(mat.resource_name):
-				glow = GLOW_COLORS[mat.resource_name]
-				mi.set_surface_override_material(s, _flat_mat(glow if on else glow.darkened(0.72)))
-	return glow
 
 ## 尚未交付的模塊：設備區放類別色的方塊。
 func _stand_in(m: ModuleData, size: Vector2, online: bool) -> Node3D:
@@ -337,7 +241,7 @@ func _add_pool(at: Vector3, size: Vector2, col: Color, strength: float) -> void:
 	mi.mesh = quad
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = at + Vector3(0, 0.03, 0)
-	_deck_root.add_child(mi)
+	_root.add_child(mi)
 
 # --- 藍圖模式 ---
 
@@ -400,35 +304,3 @@ func _ghost_plane(at: Vector3, size: Vector2, col: Color, on_top: bool) -> void:
 	mi.position = at
 	_ghost.add_child(mi)
 
-static func _clear_mat(col: Color, on_top := false) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = col
-	mat.no_depth_test = on_top
-	mat.render_priority = 1 if on_top else -1
-	return mat
-
-# --- 模型 ---
-
-## 取模型實例；尚未交付回 null。path 相對於 assets/ship3d/、不含副檔名。
-static func _model(path: String) -> Node3D:
-	if not _scenes.has(path):
-		var full := DIR + path + ".glb"
-		_scenes[path] = load(full) if ResourceLoader.exists(full) else null
-	return _scenes[path].instantiate() if _scenes[path] else null
-
-static func _meshes(n: Node) -> Array:
-	var out := n.find_children("*", "MeshInstance3D", true, false)
-	if n is MeshInstance3D:
-		out.append(n)
-	return out
-
-static func _flat_mat(col: Color) -> StandardMaterial3D:
-	var key := "flat" + col.to_html()
-	if not _mats.has(key):
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = col
-		_mats[key] = mat
-	return _mats[key]

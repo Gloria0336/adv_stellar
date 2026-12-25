@@ -10,6 +10,9 @@ const REGION_W := 1800.0
 const REGION_H := 1200.0
 const PAD := Vector2(190, 600)
 const PAD_R := 60.0
+const BEACONS := {2: Vector2(990, 270), 3: Vector2(1170, 930)}   # 第二、三層的撤離信標（固定地標）
+const BEACON_HOLD := 8.0              # 停留幾秒才啟動
+const BEACON_NOISE := 1.2             # 啟動中的聲音，會引來附近的野獸
 const DESCENT := Vector2(1620, 600)
 const DESCENT_R := 56.0
 const PICKUP_R := 34.0
@@ -23,7 +26,7 @@ const RUN_AUTOSAVE := 2.0
 const PULSE_RADIUS := 170.0
 const PULSE_DMG := 45
 const MAX_LAYER := 3
-const ALLOY := &"res.alloy"
+const ALLOY := ResourceStore.ALLOY
 
 enum State { PLAYING, ENDED }
 
@@ -38,7 +41,7 @@ var _oxygen := OXY_MAX
 var _oxy_max := OXY_MAX
 var _state: int = State.PLAYING
 var _player: Node2D
-var _cam: Camera2D
+var _view: ExpeditionView
 var _sprint := SPRINT_MAX
 var _sprinting := false
 var _autosave_t := RUN_AUTOSAVE
@@ -47,6 +50,7 @@ var _autosave_t := RUN_AUTOSAVE
 var _obstacles: ObstacleField
 var _layer := 1
 var _max_layer := MAX_LAYER
+var _beacon_t := 0.0             # 本層信標的啟動進度（秒）
 
 # 戰鬥
 var _combat: CombatSystem
@@ -88,7 +92,7 @@ func _ready() -> void:
 	_load_weapons()
 	_obstacles = ObstacleField.new(REGION_W, REGION_H)
 	_combat = CombatSystem.new()
-	_spawn_player_and_camera()
+	_spawn_player_and_view()
 	_gen_layer()
 	_build_hud()
 	EventBus.run_started.emit(actual_seed, _planet.id if _planet else &"")
@@ -122,19 +126,16 @@ func _setup_resources() -> void:
 		if not _planet.specialty_keys.is_empty():
 			_drop_res = StringName(_planet.specialty_keys[0])
 
-func _spawn_player_and_camera() -> void:
+func _spawn_player_and_view() -> void:
 	_player = load("res://entities/player/player.tscn").instantiate()
 	_player.position = PAD
 	_player.collision_resolver = Callable(self, "_resolve_move")
 	add_child(_player)
-	_cam = Camera2D.new()
-	_cam.limit_left = 0
-	_cam.limit_top = 0
-	_cam.limit_right = int(REGION_W)
-	_cam.limit_bottom = int(REGION_H)
-	_cam.position_smoothing_enabled = true
-	add_child(_cam)
-	_cam.make_current()
+	_view = ExpeditionView.new()
+	add_child(_view)
+	_view.setup(Vector2(REGION_W, REGION_H))
+	_player.figure = _view.make_hero(_weapons)
+	_view.show_weapon(_weapon_idx)
 
 func _resolve_move(from: Vector2, to: Vector2) -> Vector2:
 	return _obstacles.resolve(from, to)
@@ -147,11 +148,13 @@ func _gen_layer() -> void:
 	_combat.projectiles.clear()
 	_combat.pending_drops.clear()
 	_pickups.clear()
-	_obstacles.generate(_layer, [PAD, DESCENT], maxf(PAD_R, DESCENT_R) + 50.0)
+	_beacon_t = 0.0
+	_obstacles.generate(_layer, [PAD, DESCENT, _exit_pos()], maxf(PAD_R, DESCENT_R) + 50.0)
 	_spawn_pickups()
 	_combat.spawn_layer(_layer, Rect2(420, 140, 1280, 920), PAD, 300.0)
 	_player.position = PAD
 	_sprint = SPRINT_MAX
+	_view.rebuild(_layer, _obstacles, _exit_pos(), PAD, DESCENT, _layer < _max_layer, _combat.creatures)
 
 func _spawn_pickups() -> void:
 	for i in 10 + _layer * 2:
@@ -191,15 +194,19 @@ func _process(delta: float) -> void:
 	var slow := 0.5 if _obstacles.is_slow(_player.position) else 1.0
 	_player.speed_scale = (SPRINT_MULT if _sprinting else 1.0) * slow
 	_player.position = _player.position.clamp(Vector2(24, 24), Vector2(REGION_W - 24, REGION_H - 24))
-	_cam.position = _player.position
+	_player.figure.gait_speed = 1.35 if _sprinting else 1.0
 
 	_char.update(delta)
 
+	var activating := _update_beacon(delta)
+
 	# 感知 AI ＋ 戰鬥
-	var noise := 0.1 + (0.5 if _sprinting else 0.0) + (0.8 if _noise_t > 0.0 else 0.0)
+	var noise := 0.1 + (0.5 if _sprinting else 0.0) + (0.8 if _noise_t > 0.0 else 0.0) \
+		+ (BEACON_NOISE if activating else 0.0)
 	var hit := _combat.update(delta, _player.position, noise, _obstacles)
 	if hit > 0:
 		_char.hp = maxi(0, _char.hp - hit)
+		_player.figure.act("hurt")
 		if _char.hp <= 0:
 			_die()
 			return
@@ -220,6 +227,7 @@ func _process(delta: float) -> void:
 		_autosave_t = RUN_AUTOSAVE
 		_write_run_state()
 
+	_update_view(delta)
 	_hud.queue_redraw()
 	queue_redraw()
 
@@ -237,8 +245,31 @@ func _auto_pickup() -> void:
 			else:
 				_flash_msg("ui.exp.full")
 
+## 本層的撤離處：表層是母撤離點，第二、三層是信標。
+func _exit_pos() -> Vector2:
+	return BEACONS.get(_layer, PAD)
+
+func _exit_ready() -> bool:
+	return not BEACONS.has(_layer) or _beacon_t >= BEACON_HOLD
+
+func _at_exit() -> bool:
+	return _player != null and _player.position.distance_to(_exit_pos()) <= PAD_R
+
+## 站在可用的撤離處：可以裝倉與撤離。
 func _on_pad() -> bool:
-	return _player != null and _player.position.distance_to(PAD) <= PAD_R
+	return _at_exit() and _exit_ready()
+
+## 站在信標旁累積到 BEACON_HOLD 秒就啟動；提早離開會以兩倍速度倒退。回傳是否正在啟動。
+func _update_beacon(delta: float) -> bool:
+	if _exit_ready():
+		return false
+	if not _at_exit():
+		_beacon_t = maxf(0.0, _beacon_t - delta * 2.0)
+		return false
+	_beacon_t = minf(BEACON_HOLD, _beacon_t + delta)
+	if _exit_ready():
+		_flash_msg("ui.exp.beacon_ready")
+	return true
 
 func _near_descent() -> bool:
 	return _player != null and _layer < _max_layer and _player.position.distance_to(DESCENT) <= DESCENT_R
@@ -302,13 +333,14 @@ func _set_weapon(i: int) -> void:
 	if i < 0 or i >= _weapons.size():
 		return
 	_weapon_idx = i
+	_view.show_weapon(i)
 	_flash_msg(_weapons[i].name_key)
 
 func _attack() -> void:
 	if _attack_cd > 0.0 or _weapons.is_empty():
 		return
 	var w: WeaponData = _weapons[_weapon_idx]
-	var dir: Vector2 = get_global_mouse_position() - _player.position
+	var dir: Vector2 = _view.aim_point(get_viewport().get_mouse_position()) - _player.position
 	dir = dir.normalized() if dir.length() > 1.0 else _aim_dir
 	_aim_dir = dir
 	if w.is_ranged:
@@ -316,6 +348,7 @@ func _attack() -> void:
 	else:
 		_combat.melee(_player.position, dir, w)
 		_melee_t = 0.18
+	_player.figure.act("shoot" if w.is_ranged else "melee", dir)
 	_attack_cd = w.cooldown
 	_noise_t = 0.4                          # 攻擊發出噪音（放大敵聽覺）
 
@@ -344,16 +377,16 @@ func _load_pod() -> void:
 	_flash_msg("ui.exp.loaded" if moved > 0 else "ui.exp.full")
 
 func _extract() -> void:
-	var inv: Dictionary = Save.meta.get("inventory", {})
+	var inv := Save.inventory()
 	_pod.merge_into(inv)
 	_backpack.merge_into(inv)
-	Save.meta["inventory"] = inv
 	Save.save_layer("meta", Save.meta)
 	EventBus.extraction_completed.emit(true)
 	Save.clear_run()
 	_end_run("ui.exp.extracted", Color(0.5, 1.0, 0.6))
 
 func _die() -> void:
+	_player.figure.fall()
 	EventBus.player_died.emit()
 	EventBus.extraction_completed.emit(false)
 	Save.clear_run()
@@ -361,6 +394,7 @@ func _die() -> void:
 
 func _end_run(banner_key: String, col: Color) -> void:
 	_state = State.ENDED
+	_player.set_process(false)
 	_banner_text = Localization.t(banner_key)
 	_banner_col = col
 	_banner_on = true
@@ -402,99 +436,88 @@ func _inv_brief(inv: RunInventory) -> String:
 		parts.append("%s×%d" % [Localization.t(id), int(inv.items[id])])
 	return "（" + ", ".join(parts) + "）"
 
-# --- 渲染（世界空間佔位）---
+# --- 呈現：場景在 ExpeditionView，這裡只送狀態與畫標示 ---
 
-func _draw() -> void:
-	draw_rect(Rect2(0, 0, REGION_W, REGION_H), Color(0.07, 0.10, 0.09), true)
-	draw_rect(Rect2(0, 0, REGION_W, REGION_H), Color(0.25, 0.35, 0.30), false, 3.0)
-	_draw_obstacles()
-
-	# 撤離點 ＋ 下行點
-	draw_circle(PAD, PAD_R, Color(0.2, 0.5, 0.3, 0.35))
-	draw_arc(PAD, PAD_R, 0, TAU, 48, Color(0.4, 1.0, 0.6), 3.0, true)
-	draw_string(ThemeDB.fallback_font, PAD + Vector2(-44, 5),
-		Localization.t("ui.exp.pod"), HORIZONTAL_ALIGNMENT_CENTER, 88, 14, Color(0.6, 1.0, 0.75))
-	if _layer < _max_layer:
-		draw_circle(DESCENT, DESCENT_R, Color(0.4, 0.25, 0.5, 0.35))
-		draw_arc(DESCENT, DESCENT_R, 0, TAU, 48, Color(0.75, 0.5, 1.0), 3.0, true)
-		draw_string(ThemeDB.fallback_font, DESCENT + Vector2(-50, 5),
-			Localization.t("ui.exp.descent"), HORIZONTAL_ALIGNMENT_CENTER, 100, 14, Color(0.85, 0.7, 1.0))
-
-	# 拾取物
-	var hl := _scan_t > 0.0
-	for p in _pickups:
-		if p.taken:
-			continue
-		var col: Color = _res_color.get(p.id, Color.WHITE)
-		var rad := 16.0 if hl else 11.0
-		draw_circle(p.pos, rad, col)
-		draw_string(ThemeDB.fallback_font, p.pos + Vector2(-30, -16),
-			"%s×%d" % [Localization.t(p.id), int(p.amount)], HORIZONTAL_ALIGNMENT_CENTER, 60, 11, col.lightened(0.4))
-
-	_draw_creatures()
-
-	# 投射物
-	for p in _combat.projectiles:
-		draw_circle(p.pos, 5.0, Color(0.5, 1.0, 1.0))
-	# 近戰揮擊
-	if _melee_t > 0.0 and _player:
-		var a := _aim_dir.angle()
-		draw_arc(_player.position, 92.0, a - 0.92, a + 0.92, 24, Color(0.9, 0.95, 1.0, _melee_t / 0.18), 5.0)
-	# 脈衝環
-	if _pulse_t > 0.0 and _player:
-		var r: float = (0.6 - _pulse_t) / 0.6 * PULSE_RADIUS
-		draw_arc(_player.position, r, 0, TAU, 48, Color(0.6, 0.8, 1.0, _pulse_t / 0.6), 4.0, true)
-	# 衝刺能量條（角色右側半圓・紅）
-	if _player and (_sprinting or _sprint < SPRINT_MAX - 0.01):
-		var c := _player.position
-		var ratio: float = _sprint / SPRINT_MAX
-		draw_arc(c, 38.0, -PI / 2.0, PI / 2.0, 32, Color(0.22, 0.05, 0.05, 0.7), 6.0)
-		draw_arc(c, 38.0, -PI / 2.0, -PI / 2.0 + PI * ratio, 32, Color(1.0, 0.3, 0.3), 6.0)
-
-func _draw_obstacles() -> void:
-	var t := ObstacleField.TILE
-	for y in _obstacles.rows:
-		for x in _obstacles.cols:
-			var k: int = _obstacles.grid[y][x]
-			if k == ObstacleField.WALL:
-				draw_rect(Rect2(x * t, y * t, t, t), Color(0.16, 0.17, 0.20), true)
-				draw_rect(Rect2(x * t, y * t, t, t), Color(0.30, 0.32, 0.36), false, 1.0)
-			elif k == ObstacleField.SLOW:
-				draw_rect(Rect2(x * t, y * t, t, t), Color(0.28, 0.22, 0.10, 0.55), true)
-
-func _draw_creatures() -> void:
-	var font := ThemeDB.fallback_font
+func _update_view(delta: float) -> void:
+	_view.follow(_player.position, delta)
+	_view.sync_creatures(delta)
+	_view.sync_pickups(_pickups, _scan_t > 0.0, func(id: StringName) -> Color: return _res_color.get(id, Color.WHITE))
+	_view.sync_shots(_combat.projectiles)
+	var exit := _exit_pos()
+	if BEACONS.has(_layer):
+		# 啟動中每半秒閃一次，啟動後恆亮
+		_view.set_beacon_lit(_exit_ready() or (_beacon_t > 0.0 and fmod(_beacon_t, 1.0) < 0.5))
+	var hidden: Array[Vector2] = [_player.position, exit]
 	for e in _combat.creatures:
-		var a: Dictionary = CombatSystem.ARCH[e.arch]
-		# 視覺錐（敵性才畫・依狀態變色 → 視覺化「意識」）
+		hidden.append(e.pos)
+	for p in _pickups:
+		if not p.taken:
+			hidden.append(p.pos)
+	_view.fade_canopies(hidden, delta)
+
+	_view.fx_begin()
+	# 視覺錐（敵性才畫・依狀態變色 → 視覺化「意識」）
+	for e in _combat.creatures:
 		if e.hostile:
-			var cone := Color(0.5, 0.55, 0.6, 0.07)
+			var a: Dictionary = CombatSystem.ARCH[e.arch]
+			var cone := Color(0.75, 0.8, 0.85, 0.08)
 			if e.state == CombatSystem.St.SUSPECT or e.state == CombatSystem.St.SEARCH:
-				cone = Color(1.0, 0.85, 0.3, 0.10)
+				cone = Color(1.0, 0.85, 0.3, 0.09)
 			elif e.state == CombatSystem.St.CHASE:
-				cone = Color(1.0, 0.3, 0.3, 0.12)
-			var l: Vector2 = e.facing.rotated(-deg_to_rad(a.fov * 0.5)) * a.sight
-			var r: Vector2 = e.facing.rotated(deg_to_rad(a.fov * 0.5)) * a.sight
-			draw_colored_polygon(PackedVector2Array([e.pos, e.pos + l, e.pos + r]), cone)
-		# 身體
-		var body: Color
-		match e.arch:
-			&"ambusher": body = Color(0.55, 0.15, 0.15)
-			&"pack": body = Color(0.85, 0.3, 0.25)
-			_: body = Color(0.4, 0.8, 0.45)        # 共生種（中立綠）
-		draw_circle(e.pos, CombatSystem.ENEMY_R, body)
-		draw_line(e.pos, e.pos + e.facing * (CombatSystem.ENEMY_R + 8), Color(1, 1, 1, 0.7), 2.0)
-		# 血條
-		var hr := float(e.hp) / float(e.hp_max)
-		draw_rect(Rect2(e.pos + Vector2(-16, -28), Vector2(32, 4)), Color(0.2, 0.05, 0.05))
-		draw_rect(Rect2(e.pos + Vector2(-16, -28), Vector2(32 * hr, 4)), Color(1.0, 0.4, 0.4))
+				cone = Color(1.0, 0.3, 0.3, 0.09)
+			var half := deg_to_rad(a.fov * 0.5)
+			_view.fx_sector(e.pos, 0.0, a.sight, e.facing.angle() - half, e.facing.angle() + half, cone)
+	# 信標範圍與啟動進度
+	if BEACONS.has(_layer):
+		_view.fx_sector(exit, PAD_R - 5.0, PAD_R, 0.0, TAU, Color(0.75, 0.85, 0.8, 0.35))
+		if _beacon_t > 0.0:
+			_view.fx_sector(exit, PAD_R - 5.0, PAD_R, -PI / 2.0, -PI / 2.0 + TAU * _beacon_t / BEACON_HOLD,
+				ExpeditionView.GLOW_COLORS["glow_green"], 0.05)
+	var at := _player.position
+	# 近戰揮擊
+	if _melee_t > 0.0:
+		var ang := _aim_dir.angle()
+		_view.fx_sector(at, 40.0, 92.0, ang - 0.92, ang + 0.92, Color(0.75, 0.95, 1.0, 0.55 * _melee_t / 0.18), 0.5)
+	# 脈衝環
+	if _pulse_t > 0.0:
+		var r: float = (0.6 - _pulse_t) / 0.6 * PULSE_RADIUS
+		_view.fx_sector(at, maxf(0.0, r - 8.0), r, 0.0, TAU, Color(0.6, 0.8, 1.0, _pulse_t / 0.6), 0.3)
+	# 衝刺能量條（角色右側半圓・紅）
+	if _sprinting or _sprint < SPRINT_MAX - 0.01:
+		_view.fx_sector(at, 34.0, 40.0, -PI / 2.0, PI / 2.0, Color(0.22, 0.05, 0.05, 0.7), 0.16)
+		_view.fx_sector(at, 34.0, 40.0, -PI / 2.0, -PI / 2.0 + PI * _sprint / SPRINT_MAX, Color(1.0, 0.3, 0.3), 0.17)
+	_view.fx_end()
+
+## 文字與血條畫在 3D 畫面上層，位置由 3D 換算成螢幕座標。
+func _draw() -> void:
+	_label(_exit_pos(), "ui.exp.beacon" if BEACONS.has(_layer) else "ui.exp.pod", Color(0.6, 1.0, 0.75))
+	if _layer < _max_layer:
+		_label(DESCENT, "ui.exp.descent", Color(0.85, 0.7, 1.0))
+	for p in _pickups:
+		if not p.taken:
+			_text(_view.to_screen(p.pos, 0.75), "%s×%d" % [Localization.t(p.id), int(p.amount)], 12,
+				(_res_color.get(p.id, Color.WHITE) as Color).lightened(0.4))
+	for e in _combat.creatures:
+		var top := _view.to_screen(e.pos, 1.55 if e.arch == &"symbiont" else 1.0)
+		draw_rect(Rect2(top + Vector2(-16, -4), Vector2(32, 4)), Color(0.2, 0.05, 0.05))
+		draw_rect(Rect2(top + Vector2(-16, -4), Vector2(32.0 * e.hp / e.hp_max, 4)), Color(1.0, 0.4, 0.4))
 		# 狀態符（意識提示）
 		var glyph := ""
 		match e.state:
-			CombatSystem.St.SUSPECT: glyph = "?"
-			CombatSystem.St.SEARCH: glyph = "?"
+			CombatSystem.St.SUSPECT, CombatSystem.St.SEARCH: glyph = "?"
 			CombatSystem.St.CHASE: glyph = "!"
 			CombatSystem.St.FLEE: glyph = "≫"
 		if glyph != "":
-			draw_string(font, e.pos + Vector2(-6, -32), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
+			_text(top + Vector2(0, -8), glyph, 20,
 				Color(1, 0.4, 0.4) if e.state == CombatSystem.St.CHASE else Color(1, 0.9, 0.4))
+
+## 設施名稱寫在前緣外側，不蓋住站在上面的主角。
+func _label(at: Vector2, key: String, col: Color) -> void:
+	_text(_view.to_screen(at + Vector2(0, 84)), Localization.t(key), 15, col)
+
+## 置中文字，加深色外框才能在地面上看清楚。
+func _text(at: Vector2, text: String, size: int, col: Color) -> void:
+	var font := ThemeDB.fallback_font
+	at += Vector2(-60, 0)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 120, size, 4, Color(0, 0, 0, 0.65))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 120, size, col)

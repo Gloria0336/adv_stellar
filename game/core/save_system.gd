@@ -3,7 +3,7 @@ extends Node
 ## 損失邊界＝層邊界：死亡清 run、保 meta/world（GD §13-2.G / §13-10.D）。
 
 const SAVE_DIR := "user://saves/"
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 
 var meta: Dictionary = {}   # 母船佈局/科技/星網/永久點數/母船庫存（死亡不損）
 var world: Dictionary = {}  # 星球解鎖/好感/旗標/前哨（死亡不損）
@@ -14,6 +14,12 @@ func _ready() -> void:
 	# 開機載入永久層（meta/world 永不損，§13-10.A）。run 層的中途續玩留後續。
 	meta = load_layer("meta")
 	world = load_layer("world")
+
+## 母船庫存（資源 id -> 數量）：建造、修復與遠征撤離共用這一份。
+func inventory() -> Dictionary:
+	if not meta.has("inventory"):
+		meta["inventory"] = {}
+	return meta["inventory"]
 
 func save_all() -> void:
 	save_layer("meta", meta)
@@ -56,6 +62,16 @@ func _atomic_write(path: String, text: String) -> void:
 	DirAccess.rename_absolute(tmp, path)
 
 func _migrate(payload: Dictionary) -> Dictionary:
-	var _v := int(payload.get("version", 0))
-	# TODO: 跨版遷移腳本（_v < SCHEMA_VERSION 時補預設值，GD §13-10.E）
-	return payload.get("data", {})
+	var v := int(payload.get("version", 0))
+	var data: Dictionary = payload.get("data", {})
+	if v < 2 and data.has("base"):
+		_merge_base_alloy(data)
+	return data
+
+## v1 → v2：建造用的合金原本另存在 base.alloy，併入母船庫存。
+func _merge_base_alloy(data: Dictionary) -> void:
+	var base: Dictionary = data["base"]
+	var inv: Dictionary = data.get("inventory", {})
+	inv["res.alloy"] = int(inv.get("res.alloy", 0)) + int(base.get("alloy", 1000))
+	base.erase("alloy")
+	data["inventory"] = inv

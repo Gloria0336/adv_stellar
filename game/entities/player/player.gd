@@ -10,7 +10,7 @@ const SUIT := Color(0.3, 0.7, 1.0)
 var speed_scale := 1.0          # 由場景設定（遠征 Shift 衝刺加速 / 減速地形；母船走動較慢）
 var collision_resolver := Callable()   # 可選 (from, to) -> 解析後座標（遠征注入障礙碰撞）；母船不設
 
-var figure: Figure3D             # 母船的 3D 角色；null＝佔位外觀（遠征）
+var figure: Figure3D             # 3D 角色（由場景建立）；null＝佔位外觀
 var body_radius := BODY_RADIUS   # 佔位外觀的大小
 var facing := Vector2.RIGHT      # 最近移動朝向（供瞄準/感知參考）
 

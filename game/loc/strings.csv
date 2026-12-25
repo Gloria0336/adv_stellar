@@ -98,6 +98,9 @@ ui.exp.layer,層,Layer
 ui.exp.descent,下行點,Descent
 ui.exp.descend,深入下一層,Go Deeper
 ui.exp.descended,深入下一層！,Descending!
+ui.exp.beacon,撤離信標,Evac Beacon
+ui.exp.beacon_hold,信標啟動中，請留在圈內,Activating beacon - stay in the ring
+ui.exp.beacon_ready,信標已啟動，可以撤離,Beacon active - extraction available
 ui.exp.weapon,武器,Weapon
 ui.exp.weap_keys,1·2·滾輪,1·2·Wheel
 ui.exp.wheel_hint,滾輪選擇・放開 Tab 確定,Scroll to pick - release Tab
@@ -109,7 +112,7 @@ ui.exp.cant,無法施放（PSI 不足或冷卻中）,Cannot cast (PSI or cooldow
 ability.dash,衝刺,Dash
 ability.scan,掃描,Scan
 ability.pulse,脈衝,Pulse
-ui.base.inventory,母船庫存,Ship Inventory
+ui.base.other_inventory,其他庫存,Other Supplies
 ui.base.empty,（空）,(empty)
 crew.axis.energy,精力,Energy
 crew.axis.satiation,飽食,Satiation

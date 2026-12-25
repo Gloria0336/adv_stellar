@@ -58,10 +58,6 @@ var _prev_pos := Vector2.ZERO
 # 佔位外觀：身體色塊 ＋ 頭頂情緒 emoji ＋ 台詞氣泡。
 const BODY_RADIUS := 6.0          # 圖未交付時的佔位外觀（須小於艙門寬）
 var figure: Figure3D              # 3D 角色（由 base 建立）；null＝佔位外觀
-var flat := true:                 # 畫佔位外觀（藍圖模式）；3D 畫面時關閉
-	set(v):
-		flat = v
-		queue_redraw()
 const SPEECH_HOLD := 3.0
 var _emoji_lbl: Label
 var _name_lbl: Label
@@ -354,7 +350,7 @@ func _layout_labels() -> void:
 		l.scale = Vector2(k, k)
 	var head := Vector2(0, -BODY_RADIUS)
 	var feet := Vector2(0, BODY_RADIUS)
-	if not flat and world != null:      # 3D 畫面：依鏡頭投影對到頭頂與腳下
+	if world != null:      # 依鏡頭投影對到頭頂與腳下
 		head = world.view_point(position, Figure3D.HEIGHT + 0.1) - position
 		feet = world.view_point(position + Vector2(0, BODY_RADIUS)) - position
 	_name_lbl.position = feet + Vector2(-_name_lbl.size.x * 0.5 * k, 1.0)
@@ -362,7 +358,7 @@ func _layout_labels() -> void:
 	_speech_lbl.position = head + Vector2(BODY_RADIUS + 2.0, -_speech_lbl.size.y * k)
 
 func _draw() -> void:
-	if flat or figure == null:
+	if figure == null:
 		TopDownFigure.draw(self, BODY_RADIUS, data.portrait_color, facing)
 
 # --- 威脅事件 → 恐懼（勇敢者減免）---

@@ -12,10 +12,6 @@ var collision_resolver := Callable()   # 可選 (from, to) -> 解析後座標（
 
 var figure: Figure3D             # 母船的 3D 角色；null＝佔位外觀（遠征）
 var body_radius := BODY_RADIUS   # 佔位外觀的大小
-var flat := true:                # 畫佔位外觀（遠征、藍圖模式）；3D 畫面時關閉
-	set(v):
-		flat = v
-		queue_redraw()
 var facing := Vector2.RIGHT      # 最近移動朝向（供瞄準/感知參考）
 
 func _process(delta: float) -> void:
@@ -38,5 +34,5 @@ func _process(delta: float) -> void:
 		figure.sync(position, facing, dir != Vector2.ZERO, delta)
 
 func _draw() -> void:
-	if flat or figure == null:
+	if figure == null:
 		TopDownFigure.draw(self, body_radius, SUIT, facing)

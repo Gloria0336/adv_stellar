@@ -321,7 +321,7 @@ def add_curving_root(bm, pts, radii, mat_idx=0, segs=6):
 
 
 def build_tree_root():
-    """Deep-layer giant blocking gnarled tree roots: tapered curving arches diving back into ground (H <= 1.4m, <=600 tris)."""
+    """Deep-layer giant blocking gnarled tree roots: solid central stump/mound (bark, H 0.5-0.8m) filling 1.3-1.5m base + outward arching tapered roots buried into ground (<=1.5x1.5m, H <= 1.4m, <=600 tris)."""
     clear_scene()
     mesh = bpy.data.meshes.new("tree_root")
     obj = bpy.data.objects.new("tree_root", mesh)
@@ -330,54 +330,105 @@ def build_tree_root():
     obj.data.materials.append(c3d.get_mat("leaf_dark"))  # 1
 
     bm = bmesh.new()
-    # Root 1: Main massive arching root emerging thick at (-0.64, -0.52) -> arching up to Z=1.18 -> tapering into ground at (+0.62, +0.48)
-    add_curving_root(bm, [
-        (-0.64, -0.52, 0.0),
-        (-0.42, -0.32, 0.56),
-        (-0.08, -0.04, 1.04),
-        (0.28, 0.22, 0.82),
-        (0.54, 0.42, 0.34),
-        (0.66, 0.54, 0.0),
-    ], [0.24, 0.22, 0.19, 0.15, 0.11, 0.06], mat_idx=0, segs=6)
 
-    # Root 2: Crossing curved root from (-0.58, +0.54) -> arching over to (+0.58, -0.46)
-    add_curving_root(bm, [
-        (-0.58, 0.54, 0.0),
-        (-0.32, 0.34, 0.48),
-        (0.06, 0.08, 0.82),
-        (0.38, -0.18, 0.50),
-        (0.62, -0.48, 0.0),
-    ], [0.22, 0.19, 0.16, 0.12, 0.06], mat_idx=0, segs=6)
+    # 1. Solid central gnarled mound + low broken stump (bark, H ~0.72m) filling ground-level center completely!
+    #    8-sided irregular base mound (radius ~0.64m at Z=0 -> 0.44m at Z=0.34m -> 0.30m at Z=0.66m -> closed peaked/uneven crown at Z=0.72m)
+    mound_rings = []
+    ring_specs = [
+        (0.00, 0.64, [1.04, 0.94, 1.06, 0.92, 1.05, 0.95, 1.02, 0.93]),
+        (0.28, 0.48, [1.02, 0.95, 1.05, 0.90, 1.04, 0.94, 1.00, 0.95]),
+        (0.56, 0.34, [1.06, 0.90, 1.04, 0.92, 1.02, 0.95, 0.98, 0.92]),
+        (0.70, 0.20, [1.05, 0.88, 1.08, 0.85, 1.02, 0.92, 1.00, 0.86]),
+    ]
+    z_jitter = [0.05, -0.04, 0.06, -0.05, 0.04, -0.03, 0.05, -0.04]
+    for ri, (rz, base_r, mults) in enumerate(ring_specs):
+        ring = []
+        for s in range(8):
+            a = (s / 8.0) * 2.0 * math.pi + 0.18
+            rr = base_r * mults[s]
+            zz = rz if ri == 0 else max(0.05, rz + z_jitter[s] * (0.4 if ri == 1 else 1.0))
+            ring.append(bm.verts.new((math.cos(a) * rr, math.sin(a) * rr, zz)))
+        mound_rings.append(ring)
 
-    # Root 3: Low sprawling buttress root filling the (-X, +Y) / (-X, -Y) flank
-    add_curving_root(bm, [
-        (-0.20, -0.66, 0.0),
-        (-0.36, -0.22, 0.42),
-        (-0.52, 0.18, 0.36),
-        (-0.66, 0.52, 0.0),
-    ], [0.18, 0.16, 0.13, 0.06], mat_idx=0, segs=5)
+    for ri in range(len(mound_rings) - 1):
+        r0, r1 = mound_rings[ri], mound_rings[ri + 1]
+        for s in range(8):
+            sn = (s + 1) % 8
+            f = bm.faces.new((r0[s], r0[sn], r1[sn], r1[s]))
+            f.material_index = 0
+    # Close uneven organic top crown (no flat sawn cut!) & flat bottom at Z=0
+    top_center = bm.verts.new((0.02, -0.02, 0.74))
+    for s in range(8):
+        sn = (s + 1) % 8
+        f = bm.faces.new((mound_rings[-1][s], mound_rings[-1][sn], top_center))
+        f.material_index = 0
+    fb = bm.faces.new(list(reversed(mound_rings[0])))
+    fb.material_index = 0
 
-    # Root 4: Low sprawling root filling the (+X) flank so 1.44x1.44m base is solidly blocked
-    add_curving_root(bm, [
-        (0.16, 0.66, 0.0),
-        (0.38, 0.24, 0.44),
-        (0.54, -0.14, 0.34),
-        (0.64, -0.56, 0.0),
-    ], [0.18, 0.15, 0.12, 0.06], mat_idx=0, segs=5)
+    # 2. Five thick gnarly roots growing OUTWARD from the central stump, arching up & tapering to sharp buried tips!
+    #    Every tip tapers to r=0.025 and enters Z=0 well inside ±0.74m (<= 1.5x1.5m).
+    root_defs = [
+        # Tall main arching root (+X, +Y) reaching H ~1.18m
+        ([
+            (-0.04, 0.02, 0.42),
+            (0.16, 0.16, 0.96),
+            (0.42, 0.36, 0.88),
+            (0.60, 0.52, 0.42),
+            (0.71, 0.62, 0.00),
+        ], [0.21, 0.18, 0.14, 0.08, 0.025], 6),
+        # Tall counter-arch root (-X, -Y) reaching H ~1.06m
+        ([
+            (0.02, -0.04, 0.38),
+            (-0.18, -0.20, 0.88),
+            (-0.44, -0.38, 0.74),
+            (-0.60, -0.52, 0.34),
+            (-0.71, -0.60, 0.00),
+        ], [0.20, 0.17, 0.13, 0.08, 0.025], 6),
+        # Mid-high curving root (-X, +Y) reaching H ~0.92m
+        ([
+            (-0.06, 0.06, 0.36),
+            (-0.26, 0.24, 0.76),
+            (-0.50, 0.42, 0.56),
+            (-0.68, 0.58, 0.00),
+        ], [0.18, 0.15, 0.10, 0.025], 5),
+        # Mid-high curving root (+X, -Y) reaching H ~0.86m
+        ([
+            (0.06, -0.06, 0.34),
+            (0.28, -0.22, 0.72),
+            (0.50, -0.40, 0.48),
+            (0.69, -0.56, 0.00),
+        ], [0.18, 0.14, 0.09, 0.025], 5),
+        # Low sprawling buttress root (-Y/+X flank)
+        ([
+            (0.00, 0.12, 0.28),
+            (-0.04, 0.42, 0.50),
+            (-0.08, 0.62, 0.24),
+            (-0.10, 0.72, 0.00),
+        ], [0.16, 0.12, 0.07, 0.025], 5),
+        # Low sprawling buttress root (-Y flank)
+        ([
+            (0.04, -0.14, 0.26),
+            (0.08, -0.42, 0.46),
+            (0.10, -0.62, 0.20),
+            (0.12, -0.72, 0.00),
+        ], [0.16, 0.12, 0.07, 0.025], 5),
+    ]
+    for pts, radii, segs in root_defs:
+        add_curving_root(bm, pts, radii, mat_idx=0, segs=segs)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     set_flat(obj)
 
-    # Add 3 organic moss cushions tucked cleanly into root crooks
-    m1 = add_icosphere("rm1", 0.22, (-0.34, 0.28, 0.40), "leaf_dark", subdiv=1, scale=(1.1, 1.0, 0.65))
-    m2 = add_icosphere("rm2", 0.20, (0.34, -0.28, 0.36), "leaf_dark", subdiv=1, scale=(1.1, 0.95, 0.65))
-    m3 = add_icosphere("rm3", 0.18, (-0.04, 0.02, 0.22), "leaf_dark", subdiv=1, scale=(1.2, 1.1, 0.70))
+    # 3. Organic moss cushions tucked into the stump crown & root crooks
+    m1 = add_icosphere("rm1", 0.20, (-0.18, 0.22, 0.52), "leaf_dark", subdiv=1, scale=(1.15, 1.0, 0.65))
+    m2 = add_icosphere("rm2", 0.18, (0.22, -0.18, 0.48), "leaf_dark", subdiv=1, scale=(1.1, 0.95, 0.65))
+    m3 = add_icosphere("rm3", 0.16, (0.04, 0.04, 0.68), "leaf_dark", subdiv=1, scale=(1.2, 1.1, 0.60))
     final_obj = join_objects([obj, m1, m2, m3], "tree_root")
     for v in final_obj.data.vertices:
-        v.co.x *= 0.94
-        v.co.y *= 0.94
+        v.co.x = max(-0.74, min(0.74, v.co.x))
+        v.co.y = max(-0.74, min(0.74, v.co.y))
         if v.co.z < 0.0:
             v.co.z = 0.0
     final_obj.data.update()

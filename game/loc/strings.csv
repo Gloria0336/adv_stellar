@@ -92,7 +92,20 @@ ui.exp.extract,撤離,Extract
 ui.exp.full,背包已滿,Backpack Full
 ui.exp.loaded,已載入撤離倉,Loaded into pod
 ui.exp.extracted,撤離成功,Extracted
-ui.exp.died,缺氧倒下 — 全損,Out of Oxygen — All Lost
+ui.exp.died,氧氣耗盡,Out of Oxygen
+ui.exp.died_hp,傷重倒下,Killed in Action
+ui.result.success,撤離成功,Extraction Successful
+ui.result.failed,遠征失敗,Expedition Failed
+ui.result.brought,帶回母船,Brought Home
+ui.result.lost,失去的東西,Lost
+ui.result.nothing,沒有東西,Nothing
+ui.result.stock,庫存,Stock
+ui.result.kept,母船庫存沒有減少。,Ship storage is unchanged.
+ui.result.affordable,現在蓋得起的模塊,Modules You Can Afford
+ui.result.new,【新】,[NEW]
+ui.result.more,另有 %d 種,+%d more
+ui.result.next,下一個：%s，還差 %d 合金,Next: %s - %d alloy short
+ui.result.back,返回母船,Return to Ship
 ui.exp.hint,WASD 移動 · Shift 衝刺 · 左鍵攻擊 · 滾輪/1·2 換武器 · Q 異能 · Tab 異能輪 · 撤離點 E/F · 下行點 G,WASD · Shift sprint · LMB attack · Wheel/1·2 weapon · Q ability · Tab wheel · pad E/F · descent G
 ui.exp.layer,層,Layer
 ui.exp.descent,下行點,Descent

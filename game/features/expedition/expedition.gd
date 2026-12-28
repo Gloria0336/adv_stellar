@@ -208,7 +208,7 @@ func _process(delta: float) -> void:
 		_char.hp = maxi(0, _char.hp - hit)
 		_player.figure.act("hurt")
 		if _char.hp <= 0:
-			_die()
+			_die("ui.exp.died_hp")
 			return
 	for d in _combat.pending_drops:
 		_pickups.append({"pos": d.pos, "id": _drop_res, "amount": 1, "taken": false})
@@ -218,7 +218,7 @@ func _process(delta: float) -> void:
 	_oxygen = maxf(0.0, _oxygen - delta)
 	EventBus.oxygen_changed.emit(int(_oxygen), int(OXY_MAX))
 	if _oxygen <= 0.0:
-		_die()
+		_die("ui.exp.died")
 		return
 	_auto_pickup()
 
@@ -378,21 +378,33 @@ func _load_pod() -> void:
 
 func _extract() -> void:
 	var inv := Save.inventory()
+	var before := inv.duplicate()
 	_pod.merge_into(inv)
 	_backpack.merge_into(inv)
 	Save.save_layer("meta", Save.meta)
 	EventBus.extraction_completed.emit(true)
 	Save.clear_run()
-	_end_run("ui.exp.extracted", Color(0.5, 1.0, 0.6))
+	_end_run("ui.exp.extracted", Color(0.5, 1.0, 0.6),
+		{"success": true, "items": _carried(), "before": before, "after": inv.duplicate()})
 
-func _die() -> void:
+func _die(cause: String) -> void:
 	_player.figure.fall()
 	EventBus.player_died.emit()
 	EventBus.extraction_completed.emit(false)
 	Save.clear_run()
-	_end_run("ui.exp.died", Color(1.0, 0.45, 0.4))
+	_end_run(cause, Color(1.0, 0.45, 0.4), {"success": false, "items": _carried(), "cause": cause})
 
-func _end_run(banner_key: String, col: Color) -> void:
+## 背包加撤離倉的全部內容；鍵用字串，和母船庫存一致。合金排第一。
+func _carried() -> Dictionary:
+	var all := {String(ALLOY): 0}
+	_pod.merge_into(all)
+	_backpack.merge_into(all)
+	if all[String(ALLOY)] == 0:
+		all.erase(String(ALLOY))
+	return all
+
+## 先讓結局動作播完，再顯示結算；入庫與存檔在呼叫前已完成。
+func _end_run(banner_key: String, col: Color, report: Dictionary) -> void:
 	_state = State.ENDED
 	_player.set_process(false)
 	_banner_text = Localization.t(banner_key)
@@ -400,6 +412,13 @@ func _end_run(banner_key: String, col: Color) -> void:
 	_banner_on = true
 	_hud.queue_redraw()
 	await get_tree().create_timer(1.6).timeout
+	report["place"] = "%s · %s %d / %d" % [Localization.t(_planet.name_key) if _planet else "",
+		Localization.t("ui.exp.layer"), _layer, _max_layer]
+	var result := ExpeditionResult.new()
+	_hud.get_parent().add_child(result)
+	_hud.hide()
+	result.setup(report)
+	await result.closed
 	get_tree().change_scene_to_file("res://features/build/base.tscn")
 
 func _write_run_state() -> void:

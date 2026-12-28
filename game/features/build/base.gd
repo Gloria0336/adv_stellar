@@ -5,7 +5,7 @@ extends Node2D
 
 const CELL := 48
 const ALLOY := ResourceStore.ALLOY
-const START_ALLOY := 1000            # 新遊戲的起始合金
+const START_ALLOY := 200             # 新遊戲的起始合金
 const UNIT := CELL / ShipView.CELL_M  # 每公尺的世界長度（1 格＝3 公尺）
 const BODY_HALF := 0.2                # 角色寬的一半（公尺）：離牆與門框的距離
 const MOVE_STEP := 2.0               # 碰撞每次推進的最大世界距離

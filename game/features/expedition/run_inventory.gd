@@ -11,13 +11,13 @@ func _init(capacity: int, weight_table: Dictionary) -> void:
 	cap = capacity
 	weights = weight_table
 
-func _w(id: StringName) -> int:
+func unit_weight(id: StringName) -> int:
 	return int(weights.get(id, 1))
 
 func weight() -> int:
 	var total := 0
 	for id in items:
-		total += int(items[id]) * _w(id)
+		total += int(items[id]) * unit_weight(id)
 	return total
 
 func room() -> int:
@@ -25,13 +25,22 @@ func room() -> int:
 
 ## 盡量放入，回傳實際放入數量（重量超限則只放得下的部分）
 func add(id: StringName, amount: int) -> int:
-	var ww := _w(id)
+	var ww := unit_weight(id)
 	if ww <= 0:
 		return 0
 	var fit: int = mini(amount, room() / ww)
 	if fit > 0:
 		items[id] = int(items.get(id, 0)) + fit
 	return fit
+
+## 拿出最多 amount 個，回傳實際拿出的數量
+func remove(id: StringName, amount: int) -> int:
+	var got := mini(amount, int(items.get(id, 0)))
+	if got > 0:
+		items[id] = int(items[id]) - got
+		if items[id] <= 0:
+			items.erase(id)
+	return got
 
 ## 把自己的東西盡量倒進 other，回傳搬移總量
 func transfer_into(other: RunInventory) -> int:

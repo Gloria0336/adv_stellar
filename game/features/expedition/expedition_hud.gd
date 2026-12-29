@@ -101,13 +101,13 @@ func _draw() -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, box, 11, Color.WHITE if ready else Color(0.6, 0.6, 0.65))
 
 	# 右下：背包 / 撤離倉（§13-2.D）
-	var rx := vp.x - 320.0
-	draw_string(font, Vector2(rx, vp.y - 72), "%s  %d / %d  %s" % [Localization.t("ui.exp.backpack"),
+	var rx := vp.x - 370.0
+	draw_string(font, Vector2(rx, vp.y - 72), "[I] %s  %d / %d  %s" % [Localization.t("ui.exp.backpack"),
 		exp._backpack.weight(), exp._backpack.cap, exp._inv_brief(exp._backpack)],
-		HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.9, 0.92, 0.98))
+		HORIZONTAL_ALIGNMENT_LEFT, 350, 14, Color(0.9, 0.92, 0.98))
 	draw_string(font, Vector2(rx, vp.y - 50), "%s  %d / %d  %s" % [Localization.t("ui.exp.pod"),
 		exp._pod.weight(), exp._pod.cap, exp._inv_brief(exp._pod)],
-		HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.8, 0.95, 0.85))
+		HORIZONTAL_ALIGNMENT_LEFT, 350, 14, Color(0.8, 0.95, 0.85))
 
 	# 撤離點 / 下行點 動作提示
 	if exp._on_pad() and exp._state == 0:

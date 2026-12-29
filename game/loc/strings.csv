@@ -89,7 +89,16 @@ ui.exp.backpack,背包,Backpack
 ui.exp.pod,撤離倉,Pod
 ui.exp.load,載入,Load
 ui.exp.extract,撤離,Extract
-ui.exp.full,背包已滿,Backpack Full
+ui.exp.full,背包已滿，按 I 整理,Backpack full - press I
+ui.exp.pod_full,撤離倉已滿,Pod Full
+ui.bag.weight,重量 %d / %d,Weight %d / %d
+ui.bag.item_weight,重 %d,Weight %d
+ui.bag.drop_one,丟 1 個,Drop 1
+ui.bag.drop_all,全丟,Drop All
+ui.bag.to_pod,裝倉,To Pod
+ui.bag.to_pack,拿回,Take Back
+ui.bag.hint,丟下的東西會留在這一層 · I 關閉,Dropped items stay on this layer · I to close
+ui.bag.hint_pod,E 全部裝倉 · F 撤離 · I 關閉,E load all · F extract · I to close
 ui.exp.loaded,已載入撤離倉,Loaded into pod
 ui.exp.extracted,撤離成功,Extracted
 ui.exp.died,氧氣耗盡,Out of Oxygen
@@ -106,7 +115,7 @@ ui.result.new,【新】,[NEW]
 ui.result.more,另有 %d 種,+%d more
 ui.result.next,下一個：%s，還差 %d 合金,Next: %s - %d alloy short
 ui.result.back,返回母船,Return to Ship
-ui.exp.hint,WASD 移動 · Shift 衝刺 · 左鍵攻擊 · 滾輪/1·2 換武器 · Q 異能 · Tab 異能輪 · 撤離點 E/F · 下行點 G,WASD · Shift sprint · LMB attack · Wheel/1·2 weapon · Q ability · Tab wheel · pad E/F · descent G
+ui.exp.hint,WASD 移動 · Shift 衝刺 · 左鍵攻擊 · 滾輪/1·2 換武器 · Q 異能 · Tab 異能輪 · I 背包 · 撤離點 E/F · 下行點 G,WASD · Shift sprint · LMB attack · Wheel/1·2 weapon · Q ability · Tab wheel · I bag · pad E/F · descent G
 ui.exp.layer,層,Layer
 ui.exp.descent,下行點,Descent
 ui.exp.descend,深入下一層,Go Deeper

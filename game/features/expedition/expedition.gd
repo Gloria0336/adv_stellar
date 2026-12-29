@@ -16,6 +16,7 @@ const BEACON_NOISE := 1.2             # 啟動中的聲音，會引來附近的�
 const DESCENT := Vector2(1620, 600)
 const DESCENT_R := 56.0
 const PICKUP_R := 34.0
+const DROP_OFFSETS: Array[Vector2] = [Vector2(24, 14), Vector2(-24, 14), Vector2(0, -24)]
 const OXY_MAX := 80.0
 const BACKPACK_CAP := 6
 const POD_CAP := 30
@@ -73,6 +74,7 @@ var _pulse_t := 0.0
 
 # HUD
 var _hud: Control
+var _bag: BackpackPanel
 var _flash_text := ""
 var _flash_t := 0.0
 var _banner_text := ""
@@ -235,6 +237,10 @@ func _auto_pickup() -> void:
 	for p in _pickups:
 		if p.taken:
 			continue
+		if p.get("dropped", false):      # 剛丟下的先不撿，走開後才恢復
+			if _player.position.distance_to(p.pos) > PICKUP_R + 8.0:
+				p.dropped = false
+			continue
 		if _player.position.distance_to(p.pos) <= PICKUP_R:
 			var got := _backpack.add(p.id, p.amount)
 			if got >= p.amount:
@@ -298,6 +304,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.pressed and not event.echo:
 			match event.keycode:
+				KEY_I:
+					_bag.toggle()
+				KEY_ESCAPE:
+					_bag.hide()
 				KEY_E:
 					if _on_pad(): _load_pod()
 				KEY_F:
@@ -374,7 +384,35 @@ func _load_pod() -> void:
 	if _backpack.is_empty():
 		return
 	var moved := _backpack.transfer_into(_pod)
-	_flash_msg("ui.exp.loaded" if moved > 0 else "ui.exp.full")
+	_flash_msg("ui.exp.loaded" if moved > 0 else "ui.exp.pod_full")
+
+## 從背包丟到腳邊，留在本層，走開再回來可以撿回。
+func _drop_item(id: StringName, amount: int) -> void:
+	if _state != State.PLAYING:
+		return
+	var n := _backpack.remove(id, amount)
+	if n == 0:
+		return
+	var near := 0
+	for p in _pickups:
+		if not p.taken and p.get("dropped", false):
+			if p.id == id:
+				p.amount += n
+				return
+			near += 1
+	var pos := _player.position + DROP_OFFSETS[near % DROP_OFFSETS.size()]
+	if _obstacles.is_wall(pos):
+		pos = _player.position
+	_pickups.append({"pos": pos, "id": id, "amount": n, "taken": false, "dropped": true})
+
+## 在撤離處把一種東西整批裝進撤離倉，或拿回背包；放不下的留在原處。
+func _move_item(id: StringName, to_pod: bool) -> void:
+	if _state != State.PLAYING or not _on_pad():
+		return
+	var from := _backpack if to_pod else _pod
+	var to := _pod if to_pod else _backpack
+	if from.remove(id, to.add(id, int(from.items.get(id, 0)))) == 0:
+		_flash_msg("ui.exp.pod_full" if to_pod else "ui.exp.full")
 
 func _extract() -> void:
 	var inv := Save.inventory()
@@ -410,6 +448,7 @@ func _end_run(banner_key: String, col: Color, report: Dictionary) -> void:
 	_banner_text = Localization.t(banner_key)
 	_banner_col = col
 	_banner_on = true
+	_bag.hide()
 	_hud.queue_redraw()
 	await get_tree().create_timer(1.6).timeout
 	report["place"] = "%s · %s %d / %d" % [Localization.t(_planet.name_key) if _planet else "",
@@ -442,6 +481,9 @@ func _build_hud() -> void:
 	_hud = load("res://features/expedition/expedition_hud.gd").new()
 	_hud.exp = self
 	layer.add_child(_hud)
+	_bag = BackpackPanel.new()
+	layer.add_child(_bag)
+	_bag.setup(self)
 
 func _flash_msg(key: String) -> void:
 	_flash_text = Localization.t(key)
